@@ -1,3 +1,4 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import {
   AlertTriangle,
@@ -90,7 +91,9 @@ function AppContent() {
               salaries={salaries}
               paymentSettings={paymentSettings}
               onSalariesChange={setSalaries}
-              onPaymentSettingsChange={updatePaymentSettings}
+              onPaymentSettingsChange={(updates) =>
+                runWithErrorToast(() => updatePaymentSettings(updates))
+              }
             />
           </CollapsibleSection>
 
@@ -175,17 +178,7 @@ function AppContent() {
                       borderColor: "var(--pay-salary-border)",
                     }}
                   />
-                  <span>Выплата ЗП</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full border"
-                    style={{
-                      backgroundColor: "var(--pay-vacation-bg)",
-                      borderColor: "var(--pay-vacation-border)",
-                    }}
-                  />
-                  <span>Отпускные</span>
+                  <span>Зарплата</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -196,6 +189,16 @@ function AppContent() {
                     }}
                   />
                   <span>Премия</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-3 h-3 rounded-full border"
+                    style={{
+                      backgroundColor: "var(--pay-vacation-bg)",
+                      borderColor: "var(--pay-vacation-border)",
+                    }}
+                  />
+                  <span>Отпускные</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span

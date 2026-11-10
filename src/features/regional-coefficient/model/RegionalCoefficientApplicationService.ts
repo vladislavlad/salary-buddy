@@ -1,3 +1,4 @@
+import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Repository } from "@/shared/repository/Repository";
 import type {
   RegionalCoefficientChange,
@@ -11,9 +12,7 @@ import {
 } from "./regionalCoefficientRules";
 import type { RegionalCoefficientService } from "./RegionalCoefficientService";
 
-export class RegionalCoefficientApplicationService
-  implements RegionalCoefficientService
-{
+export class RegionalCoefficientApplicationService implements RegionalCoefficientService {
   constructor(
     private readonly repository: Repository<RegionalCoefficientChange>,
   ) {}
@@ -25,31 +24,37 @@ export class RegionalCoefficientApplicationService
   async add(
     req: RegionalCoefficientCreateRequest,
   ): Promise<Result<RegionalCoefficientChange>> {
-    const result = createRegionalCoefficient(req);
-    if (!result.ok) return result;
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const result = createRegionalCoefficient(req);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async update(
     req: RegionalCoefficientUpdateRequest,
   ): Promise<Result<RegionalCoefficientChange>> {
-    const existing = await this.repository.findById(req.coefficientId);
-    if (!existing)
-      return { ok: false, error: "Районный коэффициент не найден" };
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const existing = await this.repository.findById(req.coefficientId);
+      if (!existing)
+        return { ok: false, error: "Районный коэффициент не найден" };
 
-    const result = updateRegionalCoefficient(existing, req);
-    if (!result.ok) return result;
+      const result = updateRegionalCoefficient(existing, req);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async remove(coefficientId: string): Promise<void> {
-    const coefficients = await this.repository.findAll();
-    await this.repository.saveAll(
-      coefficients.filter((c) => c.id !== coefficientId),
-    );
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const coefficients = await this.repository.findAll();
+      await this.repository.saveAll(
+        coefficients.filter((c) => c.id !== coefficientId),
+      );
+    });
   }
 }

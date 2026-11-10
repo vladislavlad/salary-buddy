@@ -1,3 +1,4 @@
+import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Repository } from "@/shared/repository/Repository";
 import type {
   SurchargeChange,
@@ -16,29 +17,35 @@ export class SurchargeApplicationService implements SurchargeService {
   }
 
   async add(req: SurchargeCreateRequest): Promise<Result<SurchargeChange>> {
-    const surcharges = await this.repository.findAll();
-    const result = createSurcharge(surcharges, req);
-    if (!result.ok) return result;
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const surcharges = await this.repository.findAll();
+      const result = createSurcharge(surcharges, req);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async update(req: SurchargeUpdateRequest): Promise<Result<SurchargeChange>> {
-    const existing = await this.repository.findById(req.surchargeId);
-    if (!existing) return { ok: false, error: "Доплата не найдена" };
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const existing = await this.repository.findById(req.surchargeId);
+      if (!existing) return { ok: false, error: "Доплата не найдена" };
 
-    const result = updateSurcharge(existing, req);
-    if (!result.ok) return result;
+      const result = updateSurcharge(existing, req);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async remove(surchargeId: string): Promise<void> {
-    const surcharges = await this.repository.findAll();
-    await this.repository.saveAll(
-      surcharges.filter((surcharge) => surcharge.id !== surchargeId),
-    );
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const surcharges = await this.repository.findAll();
+      await this.repository.saveAll(
+        surcharges.filter((surcharge) => surcharge.id !== surchargeId),
+      );
+    });
   }
 }

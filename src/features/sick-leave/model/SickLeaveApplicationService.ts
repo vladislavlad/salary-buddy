@@ -1,6 +1,11 @@
+import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Repository } from "@/shared/repository/Repository";
 import type { CalendarData } from "@/shared/types";
-import type { SickLeave, SickLeaveCreateRequest, SickLeaveUpdateRequest } from "@/shared/types/sick-leave";
+import type {
+  SickLeave,
+  SickLeaveCreateRequest,
+  SickLeaveUpdateRequest,
+} from "@/shared/types/sick-leave";
 import { createSickLeave, updateSickLeave } from "./sickLeaveRules";
 import type { Result } from "@/shared/result";
 import type { SickLeaveService } from "./SickLeaveService";
@@ -16,31 +21,37 @@ export class SickLeaveApplicationService implements SickLeaveService {
   }
 
   async add(req: SickLeaveCreateRequest): Promise<Result<SickLeave>> {
-    const sickLeaves = await this.repository.findAll();
-    const result = createSickLeave(sickLeaves, req, this.calendars);
-    if (!result.ok) return result;
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const sickLeaves = await this.repository.findAll();
+      const result = createSickLeave(sickLeaves, req, this.calendars);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async update(req: SickLeaveUpdateRequest): Promise<Result<SickLeave>> {
-    const existing = await this.repository.findById(req.sickLeaveId);
-    if (!existing) {
-      return { ok: false, error: "Больничный не найден" };
-    }
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const existing = await this.repository.findById(req.sickLeaveId);
+      if (!existing) {
+        return { ok: false, error: "Больничный не найден" };
+      }
 
-    const result = updateSickLeave(existing, req, this.calendars);
-    if (!result.ok) return result;
+      const result = updateSickLeave(existing, req, this.calendars);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async remove(sickLeaveId: string): Promise<void> {
-    const sickLeaves = await this.repository.findAll();
-    await this.repository.saveAll(
-      sickLeaves.filter((sickLeave) => sickLeave.id !== sickLeaveId),
-    );
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const sickLeaves = await this.repository.findAll();
+      await this.repository.saveAll(
+        sickLeaves.filter((sickLeave) => sickLeave.id !== sickLeaveId),
+      );
+    });
   }
 }

@@ -62,6 +62,7 @@ export function useSickLeaves(
   const {
     data: sickLeaves = [],
     isFetching,
+    isError,
     error,
   } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
@@ -72,6 +73,7 @@ export function useSickLeaves(
   const {
     data: settings = DEFAULT_SICK_LEAVE_SETTINGS,
     isFetching: settingsLoading,
+    isError: settingsError,
   } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SICK_LEAVE_SETTINGS_QUERY_KEY,
@@ -128,7 +130,7 @@ export function useSickLeaves(
   return {
     sickLeaves,
     settings,
-    loading: isFetching || settingsLoading,
+    loading: isFetching || isError || settingsLoading || settingsError,
     error: error ? error.message : null,
     reload,
     addSickLeave,

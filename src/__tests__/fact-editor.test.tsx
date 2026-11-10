@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { renderHook, act, cleanup } from "@testing-library/react";
 import { localDate } from "@/shared/types/local-date";
 import type { Payment } from "@/shared/types";
 import { useFactEditor } from "@/features/calendar/hooks/useFactEditor";
+import { toast } from "@/shared/ui/use-toast";
 import { grossFromNet } from "@/features/payments/model/calculation-engine";
+
+vi.mock("@/shared/ui/use-toast", () => ({ toast: vi.fn() }));
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 function makePayment(overrides: Partial<Payment> = {}): Payment {
   return {
@@ -78,7 +85,7 @@ describe("useFactEditor: накопленный доход до выплаты",
     expect(ctx.priorYtdGrossKop).toBe(priorKop);
   });
 
-  it("подтверждение считает gross от правильного накопленного дохода (переход порога 2,4 млн)", () => {
+  it("подтверждение считает gross от правильного накопленного дохода (переход порога 2,4 млн)", async () => {
     // Правильный prior ниже порога 13/15%, завышенный (по старой формуле) – выше.
     const priorKop = 239_500_000;
     const factKop = 1_000_000;
@@ -98,7 +105,9 @@ describe("useFactEditor: накопленный доход до выплаты",
     const { result, setFact } = renderFactEditor([payment]);
     act(() => result.current.startEdit(payment));
     act(() => result.current.setEditValue("900")); // 900 ₽ на руки
-    act(() => result.current.confirmFact());
+    await act(async () => {
+      await result.current.confirmFact();
+    });
 
     const expectedGross = grossFromNet(90_000, priorKop, 2025);
     const buggyGross = grossFromNet(
@@ -113,7 +122,7 @@ describe("useFactEditor: накопленный доход до выплаты",
 });
 
 describe("useFactEditor: выплаты без НДФЛ", () => {
-  it("СФР-часть больничного: на руки = gross, обратный расчёт не выполняется", () => {
+  it("СФР-часть больничного: на руки = gross, обратный расчёт не выполняется", async () => {
     const payment = makePayment({
       id: "pay:2025:06:30:00",
       sourceId: "sick:2025:01",
@@ -130,11 +139,13 @@ describe("useFactEditor: выплаты без НДФЛ", () => {
     expect(result.current.editingContext?.noNdfl).toBe(true);
 
     act(() => result.current.setEditValue("40"));
-    act(() => result.current.confirmFact());
+    await act(async () => {
+      await result.current.confirmFact();
+    });
     expect(setFact).toHaveBeenCalledWith(payment.id, 4_000);
   });
 
-  it("доплата: на руки = gross, обратный расчёт не выполняется", () => {
+  it("доплата: на руки = gross, обратный расчёт не выполняется", async () => {
     const payment = makePayment({
       id: "pay:2025:06:30:01",
       sourceId: "sur:2025:06",
@@ -151,7 +162,116 @@ describe("useFactEditor: выплаты без НДФЛ", () => {
     expect(result.current.editingContext?.noNdfl).toBe(true);
 
     act(() => result.current.setEditValue("25"));
-    act(() => result.current.confirmFact());
+    await act(async () => {
+      await result.current.confirmFact();
+    });
     expect(setFact).toHaveBeenCalledWith(payment.id, 2_500);
+  });
+});
+
+describe("useFactEditor: ошибки сохранения", () => {
+  it("оставляет введённую сумму и показывает ошибку; повторное сохранение возможно", async () => {
+    const payment = makePayment({
+      net: 87_000,
+      ndfl: 13_000,
+      yearToDateGross: 100_000,
+    });
+    const setFact = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Не удалось сохранить выплату"))
+      .mockResolvedValue(undefined);
+    const { result } = renderHook(() => useFactEditor([payment], setFact));
+    act(() => result.current.startEdit(payment));
+    act(() => result.current.setEditValue("765,43"));
+    await act(async () => {
+      await result.current.confirmFact();
+    });
+    expect(result.current.editingId).toBe(payment.id);
+    expect(result.current.editValue).toBe("765,43");
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Не удалось сохранить выплату",
+    });
+    await act(async () => {
+      await result.current.confirmFact();
+    });
+    expect(result.current.editingId).toBeNull();
+    expect(setFact).toHaveBeenCalledTimes(2);
+  });
+
+  it("ожидает запись, прежде чем закрыть редактор", async () => {
+    let finish = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const payment = makePayment();
+    const { result } = renderHook(() =>
+      useFactEditor([payment], () => pending),
+    );
+    act(() => result.current.startEdit(payment));
+    act(() => result.current.setEditValue("100"));
+    let confirmation = Promise.resolve();
+    act(() => {
+      confirmation = result.current.confirmFact();
+    });
+    expect(result.current.editingId).toBe(payment.id);
+    await act(async () => {
+      finish();
+      await confirmation;
+    });
+    expect(result.current.editingId).toBeNull();
+  });
+
+  it("при повторном редактировании сохраняет копейки", () => {
+    const payment = makePayment({ fact: 100_000, net: 87_001, ndfl: 12_999 });
+    const { result } = renderFactEditor([payment]);
+    act(() => result.current.startEdit(payment));
+    expect(result.current.editValue).toBe("870.01");
+  });
+});
+
+it("завершение прежней записи не закрывает новый редактор и не запускает повторную запись", async () => {
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const first = makePayment();
+  const second = makePayment({ id: "another" });
+  const save = vi.fn(() => pending);
+  const { result } = renderHook(() => useFactEditor([first, second], save));
+  act(() => result.current.startEdit(first));
+  act(() => result.current.setEditValue("100"));
+  let confirmation = Promise.resolve();
+  act(() => {
+    confirmation = result.current.confirmFact();
+  });
+  await act(async () => {
+    await result.current.confirmFact();
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+  act(() => result.current.startEdit(second));
+  act(() => result.current.setEditValue("200"));
+  await act(async () => {
+    finish();
+    await confirmation;
+  });
+  expect(result.current.editingId).toBe(second.id);
+  expect(result.current.editValue).toBe("200");
+});
+
+it("слишком большая сумма не ломает превью и сохраняет ввод после отказа", async () => {
+  const payment = makePayment();
+  const { result, setFact } = renderFactEditor([payment]);
+  act(() => result.current.startEdit(payment));
+  act(() => result.current.setEditValue("80000000000000"));
+  expect(result.current.editPreviewGrossKop).toBeNull();
+  await act(async () => {
+    await result.current.confirmFact();
+  });
+  expect(setFact).not.toHaveBeenCalled();
+  expect(result.current.editValue).toBe("80000000000000");
+  expect(toast).toHaveBeenCalledWith({
+    variant: "destructive",
+    description: "Сумма выплаты слишком велика",
   });
 });

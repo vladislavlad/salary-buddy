@@ -1,3 +1,4 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
@@ -19,32 +20,34 @@ export function SurchargeManager() {
     Temporal.PlainDate.compare(a.effectiveDate, b.effectiveDate),
   );
 
-  const handleSaveSurcharge = async (
+  const handleSaveSurcharge = (
     data: Omit<SurchargeChange, "id"> & { id?: string },
-  ) => {
-    const result = data.id
-      ? await updateSurcharge({
-          surchargeId: data.id,
-          effectiveDate: data.effectiveDate,
-          amount: data.amount,
-        } satisfies SurchargeUpdateRequest)
-      : await addSurcharge({
-          effectiveDate: data.effectiveDate,
-          amount: data.amount,
-        });
+  ) =>
+    runWithErrorToast(async () => {
+      const result = data.id
+        ? await updateSurcharge({
+            surchargeId: data.id,
+            effectiveDate: data.effectiveDate,
+            amount: data.amount,
+          } satisfies SurchargeUpdateRequest)
+        : await addSurcharge({
+            effectiveDate: data.effectiveDate,
+            amount: data.amount,
+          });
 
-    if (!result.ok) {
-      toast({ variant: "destructive", description: result.error });
-      return;
-    }
+      if (!result.ok) {
+        toast({ variant: "destructive", description: result.error });
+        return;
+      }
 
-    setEditingId(null);
-    setAddingNew(false);
-  };
+      setEditingId(null);
+      setAddingNew(false);
+    });
 
-  const handleDeleteSurcharge = (id: string) => {
-    removeSurcharge(id);
-  };
+  const handleDeleteSurcharge = (id: string) =>
+    runWithErrorToast(async () => {
+      await removeSurcharge(id);
+    });
 
   return (
     <div className="space-y-3">

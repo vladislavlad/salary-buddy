@@ -29,12 +29,15 @@ export function useSalaryPaymentSettingsService(
     [repository],
   );
 
-  const { data: paymentSettings = DEFAULT_SALARY_PAYMENT_SETTINGS, isFetching } =
-    useQuery({
-      ...LOCAL_QUERY_OPTIONS,
-      queryKey: SALARY_PAYMENT_SETTINGS_QUERY_KEY,
-      queryFn: () => service.getSettings(),
-    });
+  const {
+    data: paymentSettings = DEFAULT_SALARY_PAYMENT_SETTINGS,
+    isFetching,
+    isError,
+  } = useQuery({
+    ...LOCAL_QUERY_OPTIONS,
+    queryKey: SALARY_PAYMENT_SETTINGS_QUERY_KEY,
+    queryFn: () => service.getSettings(),
+  });
 
   const updatePaymentSettings = useCallback(
     async (updates: Partial<SalaryPaymentSettings>) => {
@@ -46,5 +49,9 @@ export function useSalaryPaymentSettingsService(
     [service, queryClient],
   );
 
-  return { paymentSettings, loading: isFetching, updatePaymentSettings };
+  return {
+    paymentSettings,
+    loading: isFetching || isError,
+    updatePaymentSettings,
+  };
 }

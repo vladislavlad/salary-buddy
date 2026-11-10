@@ -39,7 +39,11 @@ export function useRegionalCoefficientService(
     [repository],
   );
 
-  const { data: coefficients = [], isFetching } = useQuery({
+  const {
+    data: coefficients = [],
+    isFetching,
+    isError,
+  } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: REGIONAL_COEFFICIENTS_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -85,7 +89,7 @@ export function useRegionalCoefficientService(
 
   return {
     coefficients,
-    loading: isFetching,
+    loading: isFetching || isError,
     addCoefficient,
     updateCoefficient,
     removeCoefficient,

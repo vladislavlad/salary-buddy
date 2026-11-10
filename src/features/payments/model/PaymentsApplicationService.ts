@@ -54,6 +54,7 @@ function paymentsEqual(a: Payment[], b: Payment[]): boolean {
       pa.salaryAmount !== pb.salaryAmount ||
       pa.regionalCoefficientPercent !== pb.regionalCoefficientPercent ||
       pa.gross !== pb.gross ||
+      pa.rcGross !== pb.rcGross ||
       pa.fact !== pb.fact ||
       pa.ndfl !== pb.ndfl ||
       pa.net !== pb.net ||
@@ -93,13 +94,19 @@ export class PaymentsApplicationService {
 
   /** Возвращает сохранённые платежи без пересчёта. */
   getSaved(): Promise<Payment[]> {
-    return this.paymentsRepository.findAll();
+    return serializeRepositoryUpdate(this.paymentsRepository, () =>
+      this.paymentsRepository.findAll(),
+    );
   }
 
   /** Пересчитывает выплаты и сохраняет результат. */
-  recalculate(input: PaymentCalculationInput): Promise<Payment[]> {
+  recalculate(
+    input: PaymentCalculationInput,
+    isCurrent = () => true,
+  ): Promise<Payment[]> {
     return serializeRepositoryUpdate(this.paymentsRepository, async () => {
       const existing = await this.paymentsRepository.findAll();
+      if (!isCurrent()) return existing;
 
       // Source-данные ещё не загружены – не перезаписываем репозиторий.
       if (input.settings.salaryChanges.length === 0) return existing;

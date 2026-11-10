@@ -34,6 +34,7 @@ export interface Payment {
   salaryAmount: number; // оклад на момент выплаты, копейки (0 для отпускных, премий и доплат)
   regionalCoefficientPercent?: number; // применённый районный коэффициент в % (опционально, для отображения)
   gross: number; // плановая сумма до НДФЛ, копейки (для доплаты – сумма без налога)
+  rcGross?: number; // плановая часть РК в gross, копейки
   fact?: number; // фактическая gross-сумма, копейки (если подтверждена)
   ndfls: TaxBracketBreakdown[]; // разбивка НДФЛ по ставкам [{ставка, размер}, ...]
   ndfl: number; // итоговый НДФЛ = сумма всех элементов ndfls, копейки (0 для доплаты)
@@ -52,6 +53,7 @@ export const PaymentSchema = z.object({
   salaryAmount: z.number(),
   regionalCoefficientPercent: z.number().optional(),
   gross: z.number(),
+  rcGross: z.number().nonnegative().optional(),
   fact: z.number().optional(),
   ndfls: z.array(z.object({ rate: z.number(), amount: z.number() })),
   ndfl: z.number(),

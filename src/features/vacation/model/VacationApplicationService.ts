@@ -1,3 +1,4 @@
+import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Repository } from "@/shared/repository/Repository";
 import type { CalendarData } from "@/shared/types";
 import type {
@@ -20,31 +21,37 @@ export class VacationApplicationService implements VacationService {
   }
 
   async add(req: VacationCreateRequest): Promise<Result<Vacation>> {
-    const vacations = await this.repository.findAll();
-    const result = createVacation(vacations, req, this.calendars);
-    if (!result.ok) return result;
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const vacations = await this.repository.findAll();
+      const result = createVacation(vacations, req, this.calendars);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async update(req: VacationUpdateRequest): Promise<Result<Vacation>> {
-    const existing = await this.repository.findById(req.vacationId);
-    if (!existing) {
-      return { ok: false, error: "Отпуск не найден" };
-    }
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const existing = await this.repository.findById(req.vacationId);
+      if (!existing) {
+        return { ok: false, error: "Отпуск не найден" };
+      }
 
-    const result = updateVacation(existing, req, this.calendars);
-    if (!result.ok) return result;
+      const result = updateVacation(existing, req, this.calendars);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async remove(vacationId: string): Promise<void> {
-    const vacations = await this.repository.findAll();
-    await this.repository.saveAll(
-      vacations.filter((vacation) => vacation.id !== vacationId),
-    );
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const vacations = await this.repository.findAll();
+      await this.repository.saveAll(
+        vacations.filter((vacation) => vacation.id !== vacationId),
+      );
+    });
   }
 }

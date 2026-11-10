@@ -1,3 +1,4 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus, Info } from "lucide-react";
@@ -24,33 +25,35 @@ export function VacationManager() {
   // Берём календарь года начала отпуска – для inline-валидации в форме
   const newCalendarData = calendars.get(newStartDate.year) ?? null;
 
-  const handleSave = async (data: {
+  const handleSave = (data: {
     vacationId?: string;
     startDate: LocalDate;
     calendarDays: number;
     type: VacationType;
-  }) => {
-    if (data.vacationId) {
-      await updateVacation({
-        vacationId: data.vacationId,
-        startDate: data.startDate,
-        calendarDays: data.calendarDays,
-        type: data.type,
-      });
-    } else {
-      await addVacation({
-        startDate: data.startDate,
-        calendarDays: data.calendarDays,
-        type: data.type,
-      });
-    }
-    setEditingId(null);
-    setAddingNew(false);
-  };
+  }) =>
+    runWithErrorToast(async () => {
+      if (data.vacationId) {
+        await updateVacation({
+          vacationId: data.vacationId,
+          startDate: data.startDate,
+          calendarDays: data.calendarDays,
+          type: data.type,
+        });
+      } else {
+        await addVacation({
+          startDate: data.startDate,
+          calendarDays: data.calendarDays,
+          type: data.type,
+        });
+      }
+      setEditingId(null);
+      setAddingNew(false);
+    });
 
-  const handleDelete = async (id: string) => {
-    await removeVacation(id);
-  };
+  const handleDelete = (id: string) =>
+    runWithErrorToast(async () => {
+      await removeVacation(id);
+    });
 
   return (
     <div className="space-y-4">

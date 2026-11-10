@@ -41,6 +41,7 @@ export function useVacations(
   const {
     data: vacations = [],
     isFetching,
+    isError,
     error,
   } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
@@ -85,7 +86,7 @@ export function useVacations(
 
   return {
     vacations,
-    loading: isFetching,
+    loading: isFetching || isError,
     error: error ? error.message : null,
     reload,
     addVacation,

@@ -23,16 +23,14 @@ export function useAppToast() {
   const { toast } = useToast();
 
   useEffect(() => {
-    const raw = sessionStorage.getItem(PENDING_TOAST_KEY);
-    if (!raw) return;
-
     try {
+      const raw = sessionStorage.getItem(PENDING_TOAST_KEY);
+      if (!raw) return;
       const pending: PendingToast = JSON.parse(raw);
+      sessionStorage.removeItem(PENDING_TOAST_KEY);
       toast(pending);
     } catch {
-      // ignore corrupted data
-    } finally {
-      sessionStorage.removeItem(PENDING_TOAST_KEY);
+      // Недоступность отложенных уведомлений не мешает работе приложения.
     }
   }, [toast]);
 }

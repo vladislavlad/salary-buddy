@@ -1,3 +1,4 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
@@ -24,7 +25,7 @@ import { SalaryChangeCard } from "./SalaryChangeCard";
 interface SalaryManagerProps {
   salaries: Salary[];
   paymentSettings: SalaryPaymentSettings;
-  onSalariesChange: (salaries: Salary[]) => void;
+  onSalariesChange: (salaries: Salary[]) => Promise<void>;
   onPaymentSettingsChange: (updates: Partial<SalaryPaymentSettings>) => void;
 }
 
@@ -42,25 +43,25 @@ export function SalaryManager({
     Temporal.PlainDate.compare(a.effectiveDate, b.effectiveDate),
   );
 
-  const handleAddChange = (
-    data: Omit<SalaryChange, "id"> & { id?: string },
-  ) => {
-    const newChange: SalaryChange = {
-      effectiveDate: data.effectiveDate,
-      amount: data.amount,
-      id: data.id ?? generateSalaryId(salaries, data.effectiveDate.year),
-    };
-    const updated = data.id
-      ? salaries.map((c) => (c.id === data.id ? newChange : c))
-      : [...salaries, newChange];
-    onSalariesChange(updated);
-    setEditingId(null);
-    setAddingNew(false);
-  };
+  const handleAddChange = (data: Omit<SalaryChange, "id"> & { id?: string }) =>
+    runWithErrorToast(async () => {
+      const newChange: SalaryChange = {
+        effectiveDate: data.effectiveDate,
+        amount: data.amount,
+        id: data.id ?? generateSalaryId(salaries, data.effectiveDate.year),
+      };
+      const updated = data.id
+        ? salaries.map((c) => (c.id === data.id ? newChange : c))
+        : [...salaries, newChange];
+      await onSalariesChange(updated);
+      setEditingId(null);
+      setAddingNew(false);
+    });
 
-  const handleDeleteChange = (id: string) => {
-    onSalariesChange(salaries.filter((c) => c.id !== id));
-  };
+  const handleDeleteChange = (id: string) =>
+    runWithErrorToast(async () => {
+      await onSalariesChange(salaries.filter((c) => c.id !== id));
+    });
 
   return (
     <div className="space-y-6">

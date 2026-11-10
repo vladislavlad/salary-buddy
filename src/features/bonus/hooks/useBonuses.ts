@@ -32,7 +32,11 @@ export function useBonusesService(
     [repository],
   );
 
-  const { data: bonuses = [], isFetching } = useQuery({
+  const {
+    data: bonuses = [],
+    isFetching,
+    isError,
+  } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: BONUSES_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -69,5 +73,11 @@ export function useBonusesService(
     [service, invalidate],
   );
 
-  return { bonuses, loading: isFetching, addBonus, updateBonus, removeBonus };
+  return {
+    bonuses,
+    loading: isFetching || isError,
+    addBonus,
+    updateBonus,
+    removeBonus,
+  };
 }

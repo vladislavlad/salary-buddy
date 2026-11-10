@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StorageError } from "./StorageError";
 
 /**
  * Универсальный repository для одиночного объекта в localStorage
@@ -15,26 +16,36 @@ export class LocalStorageSingleRepository<T> {
   async get(): Promise<T | null> {
     try {
       const raw = localStorage.getItem(this.storageKey);
-      if (!raw) return null;
+      if (raw === null) return null;
       return this.schema.parse(JSON.parse(raw));
-    } catch {
-      return null;
+    } catch (cause) {
+      throw new StorageError(
+        "Не удалось прочитать сохранённые настройки. Данные в хранилище не изменены.",
+        cause,
+      );
     }
   }
 
   async save(value: T): Promise<void> {
+    const serialized = JSON.stringify(this.schema.parse(value));
     try {
-      localStorage.setItem(this.storageKey, JSON.stringify(value));
-    } catch {
-      console.warn(`Не удалось сохранить данные в ${this.storageKey}`);
+      localStorage.setItem(this.storageKey, serialized);
+    } catch (cause) {
+      throw new StorageError(
+        "Не удалось сохранить настройки в браузере. Изменения не сохранены.",
+        cause,
+      );
     }
   }
 
   async clear(): Promise<void> {
     try {
       localStorage.removeItem(this.storageKey);
-    } catch {
-      console.warn(`Не удалось очистить ${this.storageKey}`);
+    } catch (cause) {
+      throw new StorageError(
+        "Не удалось удалить настройки из хранилища браузера.",
+        cause,
+      );
     }
   }
 }

@@ -1,6 +1,10 @@
 import { useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { LOCAL_QUERY_KEY } from "@/shared/query/localQuery";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  LOCAL_QUERY_KEY,
+  LOCAL_QUERY_OPTIONS,
+  LOCAL_DATA_REPLACEMENT_KEY,
+} from "@/shared/query/localQuery";
 import { useExportImportRepositories } from "../model/ExportImportRepositoriesContext";
 import {
   clearAll,
@@ -17,15 +21,24 @@ export function useImportExport() {
     [repositories],
   );
 
-  const importData = useCallback(
-    async (file: File) => {
-      await importFromFile(file, repositories);
-      await queryClient.invalidateQueries({ queryKey: LOCAL_QUERY_KEY });
-    },
-    [repositories, queryClient],
-  );
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: LOCAL_QUERY_KEY });
+  const importing = useMutation({
+    ...LOCAL_QUERY_OPTIONS,
+    mutationKey: LOCAL_DATA_REPLACEMENT_KEY,
+    mutationFn: (file: File) => importFromFile(file, repositories),
+    onSettled: refresh,
+  });
+  const clearing = useMutation({
+    ...LOCAL_QUERY_OPTIONS,
+    mutationKey: LOCAL_DATA_REPLACEMENT_KEY,
+    mutationFn: () => clearAll(repositories),
+    onSettled: refresh,
+  });
 
-  const clearData = useCallback(() => clearAll(repositories), [repositories]);
-
-  return { exportData, importData, clearData };
+  return {
+    exportData,
+    importData: importing.mutateAsync,
+    clearData: clearing.mutateAsync,
+  };
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Repository } from "./Repository";
+import { StorageError } from "./StorageError";
 
 function jsonReplacer(_key: string, value: unknown): unknown {
   if (
@@ -40,10 +41,13 @@ export class LocalStorageRepository<
   async findAll(): Promise<T[]> {
     try {
       const raw = localStorage.getItem(this.storageKey);
-      if (!raw) return [];
+      if (raw === null) return [];
       return this.schema.parse(JSON.parse(raw));
-    } catch {
-      return [];
+    } catch (cause) {
+      throw new StorageError(
+        "Не удалось прочитать сохранённые данные. Данные в хранилище не изменены.",
+        cause,
+      );
     }
   }
 
@@ -63,21 +67,25 @@ export class LocalStorageRepository<
   }
 
   async saveAll(items: T[]): Promise<void> {
+    const serialized = JSON.stringify(this.schema.parse(items), jsonReplacer);
     try {
-      localStorage.setItem(
-        this.storageKey,
-        JSON.stringify(items, jsonReplacer),
+      localStorage.setItem(this.storageKey, serialized);
+    } catch (cause) {
+      throw new StorageError(
+        "Не удалось сохранить данные в браузере. Изменения не сохранены.",
+        cause,
       );
-    } catch {
-      console.warn(`Не удалось сохранить данные в ${this.storageKey}`);
     }
   }
 
   async clear(): Promise<void> {
     try {
       localStorage.removeItem(this.storageKey);
-    } catch {
-      console.warn(`Не удалось очистить ${this.storageKey}`);
+    } catch (cause) {
+      throw new StorageError(
+        "Не удалось удалить данные из хранилища браузера.",
+        cause,
+      );
     }
   }
 }

@@ -21,7 +21,11 @@ export function useSalaryService(repository: Repository<Salary, string>): {
     [repository],
   );
 
-  const { data: salaries = [], isFetching } = useQuery({
+  const {
+    data: salaries = [],
+    isFetching,
+    isError,
+  } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SALARIES_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -35,5 +39,5 @@ export function useSalaryService(repository: Repository<Salary, string>): {
     [service, queryClient],
   );
 
-  return { salaries, loading: isFetching, setSalaries };
+  return { salaries, loading: isFetching || isError, setSalaries };
 }

@@ -1,3 +1,4 @@
+import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Repository } from "@/shared/repository/Repository";
 import type {
   Bonus,
@@ -16,29 +17,35 @@ export class BonusApplicationService implements BonusService {
   }
 
   async add(req: BonusCreateRequest): Promise<Result<Bonus>> {
-    const bonuses = await this.repository.findAll();
-    const result = createBonus(bonuses, req);
-    if (!result.ok) return result;
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const bonuses = await this.repository.findAll();
+      const result = createBonus(bonuses, req);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async update(req: BonusUpdateRequest): Promise<Result<Bonus>> {
-    const existing = await this.repository.findById(req.bonusId);
-    if (!existing) return { ok: false, error: "Премия не найдена" };
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const existing = await this.repository.findById(req.bonusId);
+      if (!existing) return { ok: false, error: "Премия не найдена" };
 
-    const result = updateBonus(existing, req);
-    if (!result.ok) return result;
+      const result = updateBonus(existing, req);
+      if (!result.ok) return result;
 
-    await this.repository.save(result.value);
-    return result;
+      await this.repository.save(result.value);
+      return result;
+    });
   }
 
   async remove(bonusId: string): Promise<void> {
-    const bonuses = await this.repository.findAll();
-    await this.repository.saveAll(
-      bonuses.filter((bonus) => bonus.id !== bonusId),
-    );
+    return serializeRepositoryUpdate(this.repository, async () => {
+      const bonuses = await this.repository.findAll();
+      await this.repository.saveAll(
+        bonuses.filter((bonus) => bonus.id !== bonusId),
+      );
+    });
   }
 }

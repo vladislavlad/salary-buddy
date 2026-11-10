@@ -1,3 +1,4 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
@@ -18,33 +19,39 @@ export function BonusManager() {
     Temporal.PlainDate.compare(a.date, b.date),
   );
 
-  const handleSave = async (data: {
+  const handleSave = (data: {
     id?: string;
     date: LocalDate;
     amount: number;
     type: BonusType;
-  }) => {
-    const result = data.id
-      ? await updateBonus({
-          bonusId: data.id,
-          date: data.date,
-          amount: data.amount,
-          type: data.type,
-        } satisfies BonusUpdateRequest)
-      : await addBonus({ date: data.date, amount: data.amount, type: data.type });
+  }) =>
+    runWithErrorToast(async () => {
+      const result = data.id
+        ? await updateBonus({
+            bonusId: data.id,
+            date: data.date,
+            amount: data.amount,
+            type: data.type,
+          } satisfies BonusUpdateRequest)
+        : await addBonus({
+            date: data.date,
+            amount: data.amount,
+            type: data.type,
+          });
 
-    if (!result.ok) {
-      toast({ variant: "destructive", description: result.error });
-      return;
-    }
+      if (!result.ok) {
+        toast({ variant: "destructive", description: result.error });
+        return;
+      }
 
-    setEditingId(null);
-    setAddingNew(false);
-  };
+      setEditingId(null);
+      setAddingNew(false);
+    });
 
-  const handleDelete = (id: string) => {
-    removeBonus(id);
-  };
+  const handleDelete = (id: string) =>
+    runWithErrorToast(async () => {
+      await removeBonus(id);
+    });
 
   return (
     <div className="space-y-4">

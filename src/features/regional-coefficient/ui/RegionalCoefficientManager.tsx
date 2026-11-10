@@ -1,8 +1,12 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import type { RegionalCoefficientChange, RegionalCoefficientUpdateRequest } from "@/shared/types";
+import type {
+  RegionalCoefficientChange,
+  RegionalCoefficientUpdateRequest,
+} from "@/shared/types";
 import { toast } from "@/shared/ui/use-toast";
 import { useRegionalCoefficientProvider } from "@/features/regional-coefficient/hooks/useRegionalCoefficientProvider";
 import { RegionalCoefficientForm } from "./RegionalCoefficientForm";
@@ -19,32 +23,34 @@ export function RegionalCoefficientManager() {
     Temporal.PlainDate.compare(a.effectiveDate, b.effectiveDate),
   );
 
-  const handleSaveCoefficient = async (
+  const handleSaveCoefficient = (
     data: Omit<RegionalCoefficientChange, "id"> & { id?: string },
-  ) => {
-    const result = data.id
-      ? await updateCoefficient({
-          coefficientId: data.id,
-          effectiveDate: data.effectiveDate,
-          percent: data.percent,
-        } satisfies RegionalCoefficientUpdateRequest)
-      : await addCoefficient({
-          effectiveDate: data.effectiveDate,
-          percent: data.percent,
-        });
+  ) =>
+    runWithErrorToast(async () => {
+      const result = data.id
+        ? await updateCoefficient({
+            coefficientId: data.id,
+            effectiveDate: data.effectiveDate,
+            percent: data.percent,
+          } satisfies RegionalCoefficientUpdateRequest)
+        : await addCoefficient({
+            effectiveDate: data.effectiveDate,
+            percent: data.percent,
+          });
 
-    if (!result.ok) {
-      toast({ variant: "destructive", description: result.error });
-      return;
-    }
+      if (!result.ok) {
+        toast({ variant: "destructive", description: result.error });
+        return;
+      }
 
-    setEditingId(null);
-    setAddingNew(false);
-  };
+      setEditingId(null);
+      setAddingNew(false);
+    });
 
-  const handleDeleteCoefficient = (id: string) => {
-    removeCoefficient(id);
-  };
+  const handleDeleteCoefficient = (id: string) =>
+    runWithErrorToast(async () => {
+      await removeCoefficient(id);
+    });
 
   return (
     <div className="space-y-3">
@@ -64,7 +70,8 @@ export function RegionalCoefficientManager() {
 
       {sortedCoefficients.length === 0 && !addingNew && (
         <p className="text-xs text-muted-foreground text-center py-4">
-          Нет районного коэффициента. Коэффициент увеличивает оклад и облагается НДФЛ
+          Нет районного коэффициента. Коэффициент увеличивает оклад и облагается
+          НДФЛ
         </p>
       )}
 

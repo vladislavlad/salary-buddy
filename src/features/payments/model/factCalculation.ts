@@ -1,0 +1,42 @@
+import type { Payment } from "@/shared/types";
+import {
+  grossFromNet,
+  type GrossFromNetRcOptions,
+} from "./calculation/netGross";
+import { effectiveRcGross, usesSeparateRcBase } from "./calculation/rcTax";
+
+export function getFactCalculationContext(payment: Payment) {
+  if (payment.type === "surcharge" || payment.type === "sick-leave-sfr") {
+    return { noNdfl: true as const };
+  }
+
+  const effectiveGross = payment.net + payment.ndfl;
+  const plannedRcKop = payment.rcGross ?? 0;
+  const separateRcBase = usesSeparateRcBase(payment.date.year, payment.type);
+  const effectiveRc = separateRcBase
+    ? effectiveRcGross(effectiveGross, payment.gross, plannedRcKop)
+    : 0;
+  const previousRcAccumulatedKop =
+    (payment.yearToDateRcGross ?? 0) - effectiveRc;
+  const priorYtdGrossKop =
+    payment.yearToDateGross - effectiveGross - previousRcAccumulatedKop;
+  const rc: GrossFromNetRcOptions = {
+    plannedGrossKop: payment.gross,
+    plannedRcKop,
+    previousRcAccumulatedKop,
+    separateRcBase,
+  };
+  return {
+    noNdfl: false as const,
+    priorYtdGrossKop,
+    year: payment.date.year,
+    rc,
+  };
+}
+
+export function factGrossFromNet(payment: Payment, netKop: number): number {
+  const context = getFactCalculationContext(payment);
+  return context.noNdfl
+    ? netKop
+    : grossFromNet(netKop, context.priorYtdGrossKop, context.year, context.rc);
+}

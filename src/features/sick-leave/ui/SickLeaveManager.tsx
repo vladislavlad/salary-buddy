@@ -1,3 +1,4 @@
+import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState, useEffect } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus, Info } from "lucide-react";
@@ -5,7 +6,11 @@ import { Button } from "@/shared/ui/button";
 import { Switch } from "@/shared/ui/switch";
 import { Label } from "@/shared/ui/label";
 import { Input } from "@/shared/ui/input";
-import type { SickLeaveReason, SickLeaveExperience, LocalDate } from "@/shared/types";
+import type {
+  SickLeaveReason,
+  SickLeaveExperience,
+  LocalDate,
+} from "@/shared/types";
 import { useSickLeavesProvider } from "../hooks/useSickLeavesProvider";
 import { SickLeaveForm } from "./SickLeaveForm";
 import { SickLeaveCard } from "./SickLeaveCard";
@@ -42,7 +47,9 @@ export function SickLeaveManager() {
     setTopUpDaysInput(raw);
     const val = parseInt(raw, 10);
     if (!isNaN(val) && val >= 1) {
-      updateSettings({ topUpDaysLimitPerYear: val });
+      void runWithErrorToast(() =>
+        updateSettings({ topUpDaysLimitPerYear: val }),
+      );
     }
   };
 
@@ -58,36 +65,38 @@ export function SickLeaveManager() {
     Temporal.PlainDate.compare(a.startDate, b.startDate),
   );
 
-  const handleSave = async (data: {
+  const handleSave = (data: {
     sickLeaveId?: string;
     startDate: LocalDate;
     calendarDays: number;
     reason: SickLeaveReason;
     experience: SickLeaveExperience;
-  }) => {
-    if (data.sickLeaveId) {
-      await updateSickLeave({
-        sickLeaveId: data.sickLeaveId,
-        startDate: data.startDate,
-        calendarDays: data.calendarDays,
-        reason: data.reason,
-        experience: data.experience,
-      });
-    } else {
-      await addSickLeave({
-        startDate: data.startDate,
-        calendarDays: data.calendarDays,
-        reason: data.reason,
-        experience: data.experience,
-      });
-    }
-    setEditingId(null);
-    setAddingNew(false);
-  };
+  }) =>
+    runWithErrorToast(async () => {
+      if (data.sickLeaveId) {
+        await updateSickLeave({
+          sickLeaveId: data.sickLeaveId,
+          startDate: data.startDate,
+          calendarDays: data.calendarDays,
+          reason: data.reason,
+          experience: data.experience,
+        });
+      } else {
+        await addSickLeave({
+          startDate: data.startDate,
+          calendarDays: data.calendarDays,
+          reason: data.reason,
+          experience: data.experience,
+        });
+      }
+      setEditingId(null);
+      setAddingNew(false);
+    });
 
-  const handleDelete = async (id: string) => {
-    await removeSickLeave(id);
-  };
+  const handleDelete = (id: string) =>
+    runWithErrorToast(async () => {
+      await removeSickLeave(id);
+    });
 
   return (
     <div className="space-y-4">
@@ -102,7 +111,9 @@ export function SickLeaveManager() {
           </div>
           <Switch
             checked={settings.enableTopUp}
-            onCheckedChange={(checked) => updateSettings({ enableTopUp: checked })}
+            onCheckedChange={(checked) =>
+              runWithErrorToast(() => updateSettings({ enableTopUp: checked }))
+            }
           />
         </div>
 
@@ -165,9 +176,10 @@ export function SickLeaveManager() {
       <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3">
         <Info className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
         <p className="text-xs text-muted-foreground">
-          Больничный считается от среднего заработка за 2 предшествующих года (доход / 730).
-          Первые 3 дня болезни оплачивает работодатель, далее – СФР. Стаж определяет процент:{" "}
-          &lt;5 лет – 60%, 5–8 лет – 80%, 8+ лет – 100%.
+          Больничный считается от среднего заработка за 2 предшествующих года
+          (доход / 730). Первые 3 дня болезни оплачивает работодатель, далее –
+          СФР. Стаж определяет процент: &lt;5 лет – 60%, 5–8 лет – 80%, 8+ лет –
+          100%.
         </p>
       </div>
     </div>

@@ -18,7 +18,7 @@ const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
 
 /** Настройка «учитывать ковидные дни»; значение по умолчанию – «нет». */
 export function useCalendarSettings(repository: CalendarSettingsRepository) {
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: CALENDAR_SETTINGS_QUERY_KEY,
     queryFn: () => repository.get(),
@@ -27,6 +27,6 @@ export function useCalendarSettings(repository: CalendarSettingsRepository) {
   const settings = data ?? DEFAULT_CALENDAR_SETTINGS;
   return {
     accountForCoronavirusDays: settings.accountForCoronavirusDays,
-    loading: isFetching,
+    loading: isFetching || isError,
   };
 }

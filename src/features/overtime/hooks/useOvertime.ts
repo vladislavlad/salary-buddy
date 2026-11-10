@@ -18,7 +18,11 @@ export function useOvertimeService(repository: Repository<Overtime>) {
     () => new OvertimeApplicationService(repository),
     [repository],
   );
-  const { data = EMPTY_OVERTIME, isFetching } = useQuery({
+  const {
+    data = EMPTY_OVERTIME,
+    isFetching,
+    isError,
+  } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: OVERTIME_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -40,7 +44,7 @@ export function useOvertimeService(repository: Repository<Overtime>) {
 
   return {
     overtime: data,
-    loading: isFetching,
+    loading: isFetching || isError,
     saveOvertime: save.mutateAsync,
     removeOvertime: remove.mutateAsync,
     saving: save.isPending || remove.isPending,

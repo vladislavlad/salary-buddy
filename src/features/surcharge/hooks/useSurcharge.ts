@@ -36,7 +36,11 @@ export function useSurchargeService(
     [repository],
   );
 
-  const { data: surcharges = [], isFetching } = useQuery({
+  const {
+    data: surcharges = [],
+    isFetching,
+    isError,
+  } = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SURCHARGES_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -75,7 +79,7 @@ export function useSurchargeService(
 
   return {
     surcharges,
-    loading: isFetching,
+    loading: isFetching || isError,
     addSurcharge,
     updateSurcharge,
     removeSurcharge,

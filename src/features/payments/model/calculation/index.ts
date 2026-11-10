@@ -1,5 +1,6 @@
+import { effectiveRcGross, usesSeparateRcBase } from "./rcTax";
 import type { Bonus } from "@/shared/types/bonus";
-import type { Payment, PaymentType } from "@/shared/types";
+import type { Payment } from "@/shared/types";
 import type { LocalDate } from "@/shared/types/local-date";
 import { localDate as ld } from "@/shared/types/local-date";
 import { Temporal } from "@js-temporal/polyfill";
@@ -7,7 +8,6 @@ import { dateToKey } from "@/shared/lib/utils";
 import {
   MIN_DISPLAY_YEAR,
   MAX_DISPLAY_YEAR,
-  getYearSettings,
 } from "@/shared/lib/yearSettings";
 import {
   findPreviousWorkday,
@@ -455,14 +455,6 @@ export function calculateSickLeavePhase(
   return [...nonSickLeaveEvents, ...sickLeaveEvents];
 }
 
-// Выплаты, рассчитанные из среднего заработка – категория отдельной базы РК;
-// годы применения – в таблице настроек (yearSettings).
-const AVERAGE_EARNINGS_PAYMENT_TYPES = new Set<PaymentType>([
-  "vacation",
-  "sick-leave",
-  "sick-leave-topup",
-]);
-
 export function buildPaymentsWithNdfl(
   params: NdflPhaseParams,
 ): Payment[] {
@@ -560,16 +552,8 @@ export function buildPaymentsWithNdfl(
 
     // Часть РК пересчитывается пропорционально, если подтверждён фактический gross.
     const eventRcKop = event.rcKop ?? 0;
-    const rcKop =
-      eventRcKop > 0 && event.grossKop > 0
-        ? Math.round((effectiveGrossKop * eventRcKop) / event.grossKop)
-        : 0;
-    // Отдельная база РК – по году и категории выплаты из таблицы настроек.
-    const rcCategory = AVERAGE_EARNINGS_PAYMENT_TYPES.has(event.type)
-      ? "averageEarnings"
-      : "salary";
-    const separateRcBase =
-      getYearSettings(currentYear).rcSeparateBase[rcCategory];
+    const rcKop = effectiveRcGross(effectiveGrossKop, event.grossKop, eventRcKop);
+    const separateRcBase = usesSeparateRcBase(currentYear, event.type);
 
     const ndflResult = calculateNdflForPayment(
       effectiveGrossKop,
@@ -591,6 +575,7 @@ export function buildPaymentsWithNdfl(
       salaryAmount: event.salaryAmountKop,
       ...(event.regionalCoefficientPercent !== undefined ? { regionalCoefficientPercent: event.regionalCoefficientPercent } : {}),
       gross: event.grossKop,
+      rcGross: eventRcKop,
       ndfls: ndflResult.breakdown,
       ndfl: ndflResult.ndfl,
       net: effectiveGrossKop - ndflResult.ndfl,

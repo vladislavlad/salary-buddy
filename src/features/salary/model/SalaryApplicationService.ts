@@ -1,3 +1,4 @@
+import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Repository } from "@/shared/repository/Repository";
 import type { Salary } from "@/shared/types";
 import type { SalaryService } from "./SalaryService";
@@ -10,7 +11,10 @@ export class SalaryApplicationService implements SalaryService {
   }
 
   async saveAll(salaries: Salary[]): Promise<Salary[]> {
-    await this.repository.saveAll(salaries);
-    return this.repository.findAll();
+    return serializeRepositoryUpdate(this.repository, async () => {
+      await this.repository.findAll();
+      await this.repository.saveAll(salaries);
+      return this.repository.findAll();
+    });
   }
 }
