@@ -6,6 +6,7 @@ import { localDateToCalendarKey } from "@/shared/lib/utils";
 import { getYearHolidays } from "@/shared/lib/yearSettings";
 import { generateFallbackCalendar } from "./calendar-fallback";
 import { isdayoffFetch } from "./isdayoff-fetch";
+import { getXmlCalendar } from "./xmlcalendar";
 
 /** Результат загрузки календаря с метаданными об источнике. */
 export interface FetchCalendarResult {
@@ -14,8 +15,8 @@ export interface FetchCalendarResult {
 }
 
 /**
- * Загружает календарь за год: сначала isdayoff.ru, при отсутствии данных
- * или сетевой ошибке — fallback-генератор.
+ * Загружает календарь за год из XMLCalendar, затем пробует isdayoff.ru.
+ * Если ни один источник не дал данных, генерирует резервный календарь.
  * Пост-обработка: в режиме «без учёта ковидных дней» код 4 заменяется на 0,
  * затем праздники года (yearSettings) накладываются кодом 8.
  */
@@ -23,15 +24,9 @@ export async function fetchCalendar(
   year: number,
   accountForCoronavirus: boolean,
 ): Promise<FetchCalendarResult> {
-  let apiData: CalendarData | null;
-  try {
-    apiData = await isdayoffFetch(year);
-  } catch {
-    // Сетевая ошибка / недоступный API – переходим на fallback,
-    // иначе год останется без календаря («Загрузка...» вечно).
-    apiData = null;
-  }
-  const data = apiData ?? generateFallbackCalendar(year);
+  const sourceData =
+    getXmlCalendar(year) ?? (await isdayoffFetch(year).catch(() => null));
+  const data = sourceData ?? generateFallbackCalendar(year);
 
   if (!accountForCoronavirus) {
     for (const [key, code] of data) {
@@ -41,7 +36,7 @@ export async function fetchCalendar(
 
   applyStatutoryHolidays(data, year);
 
-  return { data, isFallback: apiData === null };
+  return { data, isFallback: sourceData === null };
 }
 
 /** Накладывает праздники года (yearSettings) на календарь: код 8 независимо от кода провайдера. */

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, act, cleanup } from "@testing-library/react";
+import { renderHook, render, screen, fireEvent, act, cleanup } from "@testing-library/react";
 import { localDate } from "@/shared/types/local-date";
 import type { Payment } from "@/shared/types";
 import { useFactEditor } from "@/features/calendar/hooks/useFactEditor";
 import { toast } from "@/shared/ui/use-toast";
 import { grossFromNet } from "@/features/payments/model/calculation-engine";
+import { PaymentsContext } from "@/features/payments/model/PaymentsContext";
+import { PaymentDetailsPanel } from "@/features/calendar/ui/PaymentDetailsPanel";
 
 vi.mock("@/shared/ui/use-toast", () => ({ toast: vi.fn() }));
 afterEach(() => {
@@ -35,6 +37,28 @@ function renderFactEditor(payments: Payment[]) {
   const { result } = renderHook(() => useFactEditor(payments, setFact));
   return { result, setFact };
 }
+
+it("показывает статус загрузки и блокирует изменение факта, включая Enter", () => {
+  const payment = makePayment();
+  const setFact = vi.fn().mockResolvedValue(undefined);
+  const panel = (canEditFacts: boolean) => (
+    <PaymentsContext.Provider value={{ payments: [payment], canEditFacts, setFact }}>
+      <PaymentDetailsPanel payments={[payment]} anchorRef={null} onClose={() => {}} />
+    </PaymentsContext.Provider>
+  );
+  const { rerender } = render(panel(false));
+  expect(screen.getByRole("status").textContent).toContain("после загрузки данных");
+  expect(screen.getByRole("button", { name: "Изменить" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Подтвердить" }).hasAttribute("disabled")).toBe(true);
+
+  rerender(panel(true));
+  fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "900" } });
+  rerender(panel(false));
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(setFact).not.toHaveBeenCalled();
+});
 
 describe("useFactEditor: накопленный доход до выплаты", () => {
   it("при установленном факте вычитает эффективный gross (net + ndfl), а не плановый", () => {

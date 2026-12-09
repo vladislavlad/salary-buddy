@@ -10,8 +10,6 @@ import { AppProviders } from "@/app/AppProviders";
 import { usePaymentsStore } from "@/features/payments/hooks/usePaymentsHooks";
 import { useSalaryProvider } from "@/features/salary/hooks/useSalaryProvider";
 import { useImportExport } from "@/features/import-export/hooks/useImportExport";
-import { generateFallbackCalendar } from "@/features/calendar/model/calendar-fallback";
-import { MIN_DISPLAY_YEAR, MAX_DISPLAY_YEAR } from "@/shared/lib/yearSettings";
 import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import { toast } from "@/shared/ui/use-toast";
 import { makeImportExportRepositories } from "./fixtures/importExportRepositories";
@@ -59,12 +57,6 @@ beforeEach(async () => {
 function setup() {
   const client = createQueryClient();
   clients.push(client);
-  for (let year = MIN_DISPLAY_YEAR; year <= MAX_DISPLAY_YEAR; year++) {
-    client.setQueryData(["calendar", year, "covid", false], {
-      data: generateFallbackCalendar(year),
-      isFallback: true,
-    });
-  }
   const hook = renderHook(
     () => ({
       payments: usePaymentsStore(),
@@ -83,11 +75,14 @@ function setup() {
 }
 
 it("ошибка сохранения факта сохраняет прежний read model; повторная запись работает", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Нет сети"));
   const { result } = setup();
   await waitFor(() =>
     expect(result.current.payments.payments.length).toBeGreaterThan(0),
   );
   const before = result.current.payments.payments;
+  expect(fetch).not.toHaveBeenCalled();
+  expect(result.current.payments.canEditFacts).toBe(true);
   const payment = before.find((item) => item.type === "salary")!;
   vi.spyOn(repositories.paymentsRepository, "saveAll").mockRejectedValueOnce(
     new Error("Нет записи"),
@@ -134,6 +129,40 @@ it("при сбое фонового пересчёта показывает о�
     }),
   );
   expect(result.current.payments.payments).toEqual(before);
+});
+
+it("сохраняет факт аванса при переносе даты по XMLCalendar", async () => {
+  const settings = (await repositories.salaryPaymentSettingsRepository.get())!;
+  await repositories.salaryPaymentSettingsRepository.save({
+    ...settings,
+    advancePaymentDay: 22,
+  });
+  const sourceId = "sal:2027:02:a";
+  const fact = 4_000_000;
+  await repositories.paymentsRepository.saveAll([
+    {
+      id: "pay:2027:02:22:00",
+      sourceId,
+      type: "advance",
+      date: localDate(2027, 2, 22),
+      salaryAmount: 10_000_000,
+      gross: 5_000_000,
+      fact,
+      ndfls: [{ rate: 13, amount: 520_000 }],
+      ndfl: 520_000,
+      net: 3_480_000,
+      yearToDateGross: fact,
+    },
+  ]);
+
+  const { result } = setup();
+  await waitFor(() => {
+    const payment = result.current.payments.payments.find(
+      (item) => item.sourceId === sourceId,
+    );
+    expect(payment?.date.toString()).toBe("2027-02-20");
+    expect(payment?.fact).toBe(fact);
+  });
 });
 
 it("импорт сохраняет свои факты и оклад при наличии ранее поставленного в очередь пересчёта", async () => {
@@ -227,6 +256,7 @@ it("ошибка чтения источника сохраняет прежни
     expect(result.current.payments.payments).toEqual([previous]),
   );
   expect(result.current.salary.loading).toBe(true);
+  expect(result.current.payments.canEditFacts).toBe(false);
   expect(write).not.toHaveBeenCalled();
   expect(toast).toHaveBeenCalledWith({
     variant: "destructive",
@@ -237,5 +267,6 @@ it("ошибка чтения источника сохраняет прежни
     await client.invalidateQueries({ queryKey: LOCAL_QUERY_KEY });
   });
   await waitFor(() => expect(result.current.salary.loading).toBe(false));
+  await waitFor(() => expect(result.current.payments.canEditFacts).toBe(true));
   await waitFor(() => expect(write).toHaveBeenCalled());
 });

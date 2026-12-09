@@ -10,6 +10,7 @@ import {
 import { CalendarContext } from "@/features/calendar/model/CalendarContext";
 import { useCalendarSettings } from "@/features/calendar/hooks/useCalendarSettings";
 import { CalendarProvider } from "@/features/calendar/model/CalendarProvider";
+import * as xmlCalendar from "@/features/calendar/model/xmlcalendar";
 import { CalendarSettingsProvider } from "@/features/calendar/model/CalendarSettingsProvider";
 import { useCalendar } from "@/features/calendar/hooks/useCalendar";
 import { useOvertimeService } from "@/features/overtime/hooks/useOvertime";
@@ -126,15 +127,16 @@ afterEach(() => {
 });
 
 describe("Локальные асинхронные данные", () => {
-  it("отмечает незавершённую загрузку сетевых календарей без интернета", async () => {
+  it("загружает резервные календари без интернета с сохранённой настройкой", async () => {
     onlineManager.setOnline(false);
+    vi.spyOn(xmlCalendar, "getXmlCalendar").mockReturnValue(null);
     const fetch = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("Сеть в тесте запрещена"));
     const queryClient = new QueryClient();
     clients.push(queryClient);
     const repository = new InMemorySettingsRepository<CalendarSettings>({
-      accountForCoronavirusDays: false,
+      accountForCoronavirusDays: true,
     });
 
     const { result } = renderHook(() => useCalendar(), {
@@ -152,17 +154,13 @@ describe("Локальные асинхронные данные", () => {
         queryClient.getQueryState([...LOCAL_QUERY_KEY, "calendar-settings"])
           ?.status,
       ).toBe("success");
-      const queries = queryClient
-        .getQueryCache()
-        .findAll({ queryKey: ["calendar"] });
-      expect(queries.length).toBeGreaterThan(0);
-      expect(
-        queries.every((query) => query.state.fetchStatus === "paused"),
-      ).toBe(true);
+      expect(result.current.isLoading).toBe(false);
     });
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.calendars.size).toBe(0);
-    expect(fetch).not.toHaveBeenCalled();
+    const { calendars, displayYears, fallbackYears } = result.current;
+    expect(calendars.size).toBe(displayYears.length);
+    expect(fallbackYears).toEqual(new Set(displayYears));
+    expect(calendars.get(2026)?.get("20260101")).toBe(8);
+    expect(fetch).toHaveBeenCalledTimes(displayYears.length);
   });
 
   it("ожидает настройки больничных даже после загрузки списка", async () => {

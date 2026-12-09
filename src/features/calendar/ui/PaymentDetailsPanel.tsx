@@ -125,7 +125,7 @@ export function PaymentDetailsPanel({
     top: -9999,
     left: -9999,
   });
-  const { setFact } = usePaymentsStore();
+  const { canEditFacts, setFact } = usePaymentsStore();
   const {
     editingId,
     editValue,
@@ -194,7 +194,7 @@ export function PaymentDetailsPanel({
       window.removeEventListener("resize", updatePosition);
     };
     // editingId: вход в режим редактирования меняет высоту поповера.
-  }, [anchorRef, payments.length, editingId]);
+  }, [anchorRef, payments.length, editingId, canEditFacts]);
 
   // Закрытие по клику вне поповера. Используем mousedown на document вместо
   // полноэкранного оверлея – иначе оверлей перехватывал бы клики по ячейкам
@@ -234,6 +234,11 @@ export function PaymentDetailsPanel({
               })
             : ""}
         </p>
+        {!canEditFacts && (
+          <p role="status" className="text-xs text-muted-foreground">
+            Изменение выплат станет доступно после загрузки данных.
+          </p>
+        )}
         {sortedPayments.map((item, idx) => {
           const isEditing = editingId === item.id;
           return (
@@ -255,6 +260,7 @@ export function PaymentDetailsPanel({
                   editValue={editValue}
                   setEditValue={setEditValue}
                   editPreviewGrossKop={editPreviewGrossKop}
+                  confirmDisabled={!canEditFacts}
                   onConfirm={confirmFact}
                   onCancel={cancelEdit}
                 />
@@ -264,6 +270,7 @@ export function PaymentDetailsPanel({
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={!canEditFacts}
                       onClick={() => startEdit(item)}
                       className="flex-1"
                     >
@@ -273,6 +280,7 @@ export function PaymentDetailsPanel({
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={!canEditFacts}
                         onClick={() => removeFact(item.id)}
                         className="flex-1"
                       >
@@ -281,6 +289,7 @@ export function PaymentDetailsPanel({
                     ) : (
                       <Button
                         size="sm"
+                        disabled={!canEditFacts}
                         onClick={() => confirmWithPlan(item)}
                         className="flex-1"
                       >

@@ -7,6 +7,7 @@ interface FactEditorInlineProps {
   editValue: string;
   setEditValue: (v: string) => void;
   editPreviewGrossKop: number | null;
+  confirmDisabled: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -15,6 +16,7 @@ export function FactEditorInline({
   editValue,
   setEditValue,
   editPreviewGrossKop,
+  confirmDisabled,
   onConfirm,
   onCancel,
 }: FactEditorInlineProps) {
@@ -36,7 +38,7 @@ export function FactEditorInline({
         value={editValue}
         onChange={(e) => setEditValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") onConfirm();
+          if (e.key === "Enter" && !confirmDisabled) onConfirm();
           if (e.key === "Escape") onCancel();
         }}
         placeholder="Сумма на руки"
@@ -55,7 +57,12 @@ export function FactEditorInline({
         >
           Отмена
         </Button>
-        <Button size="sm" onClick={onConfirm} className="flex-1">
+        <Button
+          size="sm"
+          disabled={confirmDisabled}
+          onClick={onConfirm}
+          className="flex-1"
+        >
           Подтвердить
         </Button>
       </div>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { generateFallbackCalendar } from "@/features/calendar/model/calendar-fallback";
 import { isdayoffFetch } from "@/features/calendar/model/isdayoff-fetch";
+import * as xmlCalendar from "@/features/calendar/model/xmlcalendar";
 import {
   computeVacationDates,
   fetchCalendar,
@@ -193,10 +194,12 @@ describe("isdayoffFetch", () => {
 describe("fetchCalendar", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(xmlCalendar, "getXmlCalendar").mockReturnValue(null);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("использует данные API при их наличии", async () => {
@@ -213,7 +216,7 @@ describe("fetchCalendar", () => {
 
   it("переключается на fallback при отсутствии данных API", async () => {
     // isdayoff вернёт строку из нулей → null → fallback
-    const digits = "0".repeat(365);
+    const digits = "0".repeat(366);
     vi.spyOn(global, "fetch").mockResolvedValue({
       ok: true,
       text: () => Promise.resolve(digits),
@@ -232,6 +235,21 @@ describe("fetchCalendar", () => {
     expect(result.isFallback).toBe(true);
   });
 
+  it.each([
+    ["неполный календарь", "1".repeat(364)],
+    ["лишний день", "1".repeat(366)],
+    ["неизвестный код дня", "1".repeat(364) + "9"],
+    ["HTML вместо кодов дней", `<html>${"1".repeat(365)}</html>`],
+  ])("переключается на fallback, если HTTP 200 содержит %s", async (_, body) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(body));
+
+    const result = await fetchCalendar(2026, false);
+
+    expect(result.isFallback).toBe(true);
+    expect(result.data.size).toBe(365);
+    expect(result.data.get("20260101")).toBe(8);
+  });
+
   it("переключается на fallback при сетевой ошибке", async () => {
     vi.spyOn(global, "fetch").mockRejectedValue(new Error("network error"));
 
@@ -240,6 +258,44 @@ describe("fetchCalendar", () => {
     expect(result.data.get("20260101")).toBe(8);
     expect(result.isFallback).toBe(true);
   });
+
+  it.each(["до получения ответа", "при чтении ответа"])(
+    "отменяет запрос и включает fallback через 30 секунд, если API завис %s",
+    async (stage) => {
+      vi.useFakeTimers();
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (_input, options) => {
+          const signal = options!.signal!;
+          const waitForAbort = <T>() =>
+            new Promise<T>((_, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason), {
+                once: true,
+              });
+            });
+
+          if (stage === "до получения ответа") {
+            return waitForAbort<Response>();
+          }
+
+          return { ok: true, text: waitForAbort<string> } as Response;
+        });
+
+      const pending = fetchCalendar(2026, false);
+      const signal = fetchSpy.mock.calls[0]![1]!.signal!;
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(signal.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(signal.aborted).toBe(true);
+      const result = await pending;
+      expect(result.isFallback).toBe(true);
+      expect(result.data.size).toBe(365);
+      expect(result.data.get("20260101")).toBe(8);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("переключается на fallback при ошибке ответа API (ok: false)", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue({

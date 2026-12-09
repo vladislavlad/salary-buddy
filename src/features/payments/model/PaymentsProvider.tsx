@@ -137,7 +137,10 @@ export function PaymentsProvider({
     [service, input, sourcesReady, queryClient],
   );
 
-  const value = useMemo(() => ({ payments, setFact }), [payments, setFact]);
+  const value = useMemo(
+    () => ({ payments, canEditFacts: sourcesReady, setFact }),
+    [payments, sourcesReady, setFact],
+  );
 
   return (
     <PaymentsContext.Provider value={value}>

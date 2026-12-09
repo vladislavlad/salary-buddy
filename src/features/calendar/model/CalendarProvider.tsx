@@ -26,8 +26,10 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     queries: displayYears.map((year) => ({
       queryKey: ["calendar", year, "covid", accountForCoronavirusDays] as const,
       queryFn: () => fetchCalendar(year, accountForCoronavirusDays),
+      enabled: !settingsLoading,
       staleTime: Infinity,
-      retry: 2,
+      networkMode: "always" as const,
+      retry: false,
     })),
   });
 
