@@ -30,23 +30,22 @@ describe("generateFallbackCalendar", () => {
   });
 
   describe("государственные праздники", () => {
-    it("1–6 января и 8 января → код 8 (Новогодние каникулы, Рождество)", () => {
+    it("1–8 января → код 8 (Новогодние каникулы, Рождество)", () => {
       const cal = generateFallbackCalendar(2027);
-      for (const d of [1, 2, 3, 4, 5, 6, 8]) {
+      for (const d of [1, 2, 3, 4, 5, 6, 7, 8]) {
         expect(cal.get(key(2027, 1, d))).toBe(8);
       }
     });
 
-    it("7 января → не праздник", () => {
-      // 07.01.2027 — четверг, обычный рабочий день
+    it("7 января → Рождество", () => {
       const cal = generateFallbackCalendar(2027);
-      expect(cal.get(key(2027, 1, 7))).toBe(0);
+      expect(cal.get(key(2027, 1, 7))).toBe(8);
     });
 
-    it("2020: 08.01.2020 (среда) → код 8, 07.01.2020 (вторник) → код 0", () => {
+    it("2020: 08.01.2020 (среда) → код 8, 07.01.2020 (вторник) → код 8", () => {
       const cal = generateFallbackCalendar(2020);
       expect(cal.get(key(2020, 1, 8))).toBe(8);
-      expect(cal.get(key(2020, 1, 7))).toBe(0);
+      expect(cal.get(key(2020, 1, 7))).toBe(8);
     });
 
     it("23 февраля → код 8", () => {
@@ -198,6 +197,7 @@ describe("fetchCalendar", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -225,9 +225,9 @@ describe("fetchCalendar", () => {
     const result = await fetchCalendar(2028, false);
     // Fallback: 1 января — праздник (код 8)
     expect(result.data.get("20280101")).toBe(8);
-    // Fallback: 8 января — праздник (код 8), 7 января — рабочий (код 0)
+    // Fallback: 7 и 8 января — праздники (код 8)
     expect(result.data.get("20280108")).toBe(8);
-    expect(result.data.get("20280107")).toBe(0);
+    expect(result.data.get("20280107")).toBe(8);
     // Fallback: воскресенье 05.03.2028 — выходной (код 1)
     expect(result.data.get("20280305")).toBe(1);
     // Fallback: обычный будний день — код 0
@@ -361,4 +361,13 @@ describe("fetchCalendar", () => {
     expect(dateKeys[1]).toBe("20201105");
     expect(dateKeys[13]).toBe("20201117");
   });
+});
+
+it("встроенный календарь 2027 учитывает переносы по постановлению № 1187", async () => {
+  const { data, isFallback } = await fetchCalendar(2027, false);
+  expect(isFallback).toBe(false);
+  expect(data.get("20270220")).toBe(2);
+  for (const day of ["20270222", "20271105", "20271231"]) {
+    expect(data.get(day)).toBe(1);
+  }
 });

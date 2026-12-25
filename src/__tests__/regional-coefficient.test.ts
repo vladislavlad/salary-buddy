@@ -97,8 +97,8 @@ describe("regional-coefficient: расчёт gross с коэффициентом
     const salaryAmountKop = 100_000 * 100; // 100 000 ₽
 
     const settings: SalaryCalculationSettings = {
-      advancePaymentDay: 15,
-      salaryPaymentDay: 30,
+      advancePaymentDay: 25,
+      salaryPaymentDay: 10,
       distribution: "by-worked-days",
       salaryChanges: [
         {
@@ -173,8 +173,8 @@ describe("regional-coefficient: НДФЛ с gross, включающим коэф
     const salaryAmountKop = 100_000 * 100;
 
     const settings: SalaryCalculationSettings = {
-      advancePaymentDay: 15,
-      salaryPaymentDay: 30,
+      advancePaymentDay: 25,
+      salaryPaymentDay: 10,
       distribution: "by-worked-days",
       salaryChanges: [
         {
@@ -271,8 +271,8 @@ describe("regional-coefficient: fallback расчёт больничных", () 
 
     return {
       settings: {
-        advancePaymentDay: 15,
-        salaryPaymentDay: 30,
+        advancePaymentDay: 25,
+        salaryPaymentDay: 10,
         distribution: "by-worked-days",
         salaryChanges: [
           {
@@ -448,8 +448,8 @@ describe("regional-coefficient: РК на премиях и доплатах", (
 
     return {
       settings: {
-        advancePaymentDay: 15,
-        salaryPaymentDay: 30,
+        advancePaymentDay: 25,
+        salaryPaymentDay: 10,
         distribution: "by-worked-days",
         salaryChanges: [
           {
@@ -534,8 +534,8 @@ describe("regional-coefficient: часть РК отпускных (2026)", () =
 
     const payments = calculateAll({
       settings: {
-        advancePaymentDay: 15,
-        salaryPaymentDay: 30,
+        advancePaymentDay: 25,
+        salaryPaymentDay: 10,
         distribution: "by-worked-days",
         salaryChanges: [
           {
@@ -589,8 +589,8 @@ describe("regional-coefficient: интеграционный тест", () => {
     const salaryAmountKop = 100_000 * 100;
 
     const settings: SalaryCalculationSettings = {
-      advancePaymentDay: 15,
-      salaryPaymentDay: 30,
+      advancePaymentDay: 25,
+      salaryPaymentDay: 10,
       distribution: "by-worked-days",
       salaryChanges: [
         {

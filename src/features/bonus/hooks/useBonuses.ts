@@ -1,8 +1,10 @@
+import type { BonusesContextValue } from "../model/BonusContext";
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type {
   Bonus,
@@ -15,28 +17,16 @@ import type { Repository } from "@/shared/repository/Repository";
 
 export const BONUSES_QUERY_KEY = [...LOCAL_QUERY_KEY, "bonuses"] as const;
 
-export interface UseBonusesResult {
-  bonuses: Bonus[];
-  loading: boolean;
-  addBonus: (req: BonusCreateRequest) => Promise<Result<Bonus>>;
-  updateBonus: (req: BonusUpdateRequest) => Promise<Result<Bonus>>;
-  removeBonus: (bonusId: string) => Promise<void>;
-}
-
 export function useBonusesService(
   repository: Repository<Bonus, string>,
-): UseBonusesResult {
+): BonusesContextValue {
   const queryClient = useQueryClient();
   const service = useMemo(
     () => new BonusApplicationService(repository),
     [repository],
   );
 
-  const {
-    data: bonuses = [],
-    isFetching,
-    isError,
-  } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: BONUSES_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -74,8 +64,8 @@ export function useBonusesService(
   );
 
   return {
-    bonuses,
-    loading: isFetching || isError,
+    bonuses: query.data ?? [],
+    ...localQueryState(query),
     addBonus,
     updateBonus,
     removeBonus,

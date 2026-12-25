@@ -19,5 +19,8 @@ export const today = () => Temporal.Now.plainDateTimeISO().toPlainDate();
 
 /** Конвертирует PlainDate → Date (для date-fns форматирования в UI). */
 export function localToDate(ld: LocalDate): Date {
-  return new Date(ld.toString());
+  const date = new Date(0);
+  date.setHours(12, 0, 0, 0);
+  date.setFullYear(ld.year, ld.month - 1, ld.day);
+  return date;
 }

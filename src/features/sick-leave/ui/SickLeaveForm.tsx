@@ -59,19 +59,8 @@ export function SickLeaveForm({
   const [reason, setReason] = useState<SickLeaveReason>(initial?.reason ?? "illness");
   const [experience, setExperience] = useState<SickLeaveExperience>(initial?.experience ?? "8plus");
 
-  // Валидация на blur.
-  const handleDaysBlur = () => {
-    const parsed = parseInt(daysInput, 10);
-    if (isNaN(parsed) || parsed < 1) {
-      setDaysInput("1");
-    }
-  };
-
-  const parsedDays = parseInt(daysInput, 10);
-  const calendarDays = Math.max(1, parsedDays || 1);
-  const daysError =
-    daysInput.length > 0 && (isNaN(parsedDays) || parsedDays < 1);
-
+  const calendarDays = Number(daysInput);
+  const daysError = !Number.isSafeInteger(calendarDays) || calendarDays < 1;
   const canSave = !daysError;
   const isEdit = !!initial;
 
@@ -108,12 +97,11 @@ export function SickLeaveForm({
             min={1}
             value={daysInput}
             onChange={(e) => setDaysInput(e.target.value)}
-            onBlur={handleDaysBlur}
           />
           {daysError && (
             <p className="text-xs text-destructive flex items-center gap-1">
               <AlertCircle className="w-3 h-3" />
-              Введите число больше нуля
+              Введите целое число больше нуля
             </p>
           )}
         </div>

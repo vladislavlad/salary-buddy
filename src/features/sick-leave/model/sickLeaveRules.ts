@@ -20,8 +20,8 @@ function getCalendar(
 }
 
 function validateCalendarDays(calendarDays: number): Result<null> {
-  if (calendarDays < 1) {
-    return { ok: false, error: "Количество дней должно быть больше нуля" };
+  if (!Number.isSafeInteger(calendarDays) || calendarDays < 1) {
+    return { ok: false, error: "Количество дней должно быть целым и больше нуля" };
   }
   return { ok: true, value: null };
 }
@@ -30,11 +30,17 @@ function validateCalendarDays(calendarDays: number): Result<null> {
 function computeSickLeaveDates(
   startDate: LocalDate,
   calendarDays: number,
+  calendars: ReadonlyMap<number, CalendarData>,
 ): Result<LocalDate[]> {
   const daysValidation = validateCalendarDays(calendarDays);
   if (!daysValidation.ok) return daysValidation;
 
   try {
+    const end = startDate.add({ days: calendarDays - 1 });
+    for (let year = startDate.year; year <= end.year; year++) {
+      const calendar = getCalendar(calendars, year);
+      if (!calendar.ok) return calendar;
+    }
     const dates: LocalDate[] = [];
     for (let i = 0; i < calendarDays; i++) {
       dates.push(startDate.add({ days: i }));
@@ -50,21 +56,8 @@ export function createSickLeave(
   req: SickLeaveCreateRequest,
   calendars: ReadonlyMap<number, CalendarData>,
 ): Result<SickLeave> {
-  const daysValidation = validateCalendarDays(req.calendarDays);
-  if (!daysValidation.ok) return daysValidation;
-
-  // Проверяем, что календарь загружен хотя бы для года начала.
-  const calendar = getCalendar(calendars, req.startDate.year);
-  if (!calendar.ok) return calendar;
-
-  const dates = computeSickLeaveDates(req.startDate, req.calendarDays);
+  const dates = computeSickLeaveDates(req.startDate, req.calendarDays, calendars);
   if (!dates.ok) return dates;
-
-  // Проверяем календари для всех годов, которые покрывает больничный.
-  for (const d of dates.value) {
-    const calResult = getCalendar(calendars, d.year);
-    if (!calResult.ok) return calResult;
-  }
 
   return {
     ok: true,
@@ -89,16 +82,7 @@ export function updateSickLeave(
   const reason = req.reason ?? existing.reason;
   const experience = req.experience ?? existing.experience;
 
-  const daysValidation = validateCalendarDays(calendarDays);
-  if (!daysValidation.ok) return daysValidation;
-
-  // Проверяем календарь, если дата начала изменилась.
-  if (req.startDate !== undefined) {
-    const calendar = getCalendar(calendars, startDate.year);
-    if (!calendar.ok) return calendar;
-  }
-
-  const dates = computeSickLeaveDates(startDate, calendarDays);
+  const dates = computeSickLeaveDates(startDate, calendarDays, calendars);
   if (!dates.ok) return dates;
 
   return {

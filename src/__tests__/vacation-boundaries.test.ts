@@ -199,11 +199,12 @@ describe("Отпуск через границу года", () => {
 
     const payments = await svc.recalculate(input);
     const vacPays = payments.filter(
-      (p) => p.sourceId === "vcross" && p.type === "vacation",
+      (p) => p.type === "vacation",
     );
 
     // По одной выплате на каждый затронутый год
     expect(vacPays.length).toBe(2);
+    expect(vacPays.map((p) => p.sourceId)).toEqual(["vcross", "vcross:2026"]);
     const p2025 = vacPays.find((p) => p.date.year <= 2025)!;
     const p2026 = vacPays.find((p) => p.date.year >= 2026 || p.date.month <= 1);
 

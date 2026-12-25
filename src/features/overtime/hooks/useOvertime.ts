@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type { Repository } from "@/shared/repository/Repository";
 import { OvertimeContext } from "../model/OvertimeContext";
@@ -18,11 +19,7 @@ export function useOvertimeService(repository: Repository<Overtime>) {
     () => new OvertimeApplicationService(repository),
     [repository],
   );
-  const {
-    data = EMPTY_OVERTIME,
-    isFetching,
-    isError,
-  } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: OVERTIME_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -43,8 +40,8 @@ export function useOvertimeService(repository: Repository<Overtime>) {
   });
 
   return {
-    overtime: data,
-    loading: isFetching || isError,
+    overtime: query.data ?? EMPTY_OVERTIME,
+    ...localQueryState(query),
     saveOvertime: save.mutateAsync,
     removeOvertime: remove.mutateAsync,
     saving: save.isPending || remove.isPending,

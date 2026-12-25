@@ -1,8 +1,11 @@
+import type { SickLeavesContextValue } from "../model/SickLeavesContext";
+import type { Vacation } from "@/shared/types";
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type {
   SickLeave,
@@ -29,29 +32,18 @@ export const SICK_LEAVE_SETTINGS_QUERY_KEY = [
   "sick-leave-settings",
 ] as const;
 
-interface UseSickLeavesResult {
-  sickLeaves: SickLeave[];
-  settings: SickLeaveSettings;
-  loading: boolean;
-  error: string | null;
-  reload(): Promise<void>;
-  addSickLeave(req: SickLeaveCreateRequest): Promise<Result<SickLeave>>;
-  updateSickLeave(req: SickLeaveUpdateRequest): Promise<Result<SickLeave>>;
-  removeSickLeave(sickLeaveId: string): Promise<void>;
-  updateSettings(settings: Partial<SickLeaveSettings>): Promise<void>;
-}
-
 export function useSickLeaves(
   repository: Repository<SickLeave, string>,
   settingsRepository: SickLeaveSettingsRepository,
-): UseSickLeavesResult {
+  vacationRepository?: Repository<Vacation>,
+): SickLeavesContextValue {
   const { calendars } = useCalendar();
   const queryClient = useQueryClient();
 
   // Сервис пересоздаётся при смене календарей: валидация дат зависит от выходных
   const service = useMemo(
-    () => new SickLeaveApplicationService(repository, calendars),
-    [repository, calendars],
+    () => new SickLeaveApplicationService(repository, calendars, vacationRepository),
+    [repository, calendars, vacationRepository],
   );
 
   const settingsService = useMemo(
@@ -59,22 +51,13 @@ export function useSickLeaves(
     [settingsRepository],
   );
 
-  const {
-    data: sickLeaves = [],
-    isFetching,
-    isError,
-    error,
-  } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SICK_LEAVES_QUERY_KEY,
     queryFn: () => service.findAll(),
   });
 
-  const {
-    data: settings = DEFAULT_SICK_LEAVE_SETTINGS,
-    isFetching: settingsLoading,
-    isError: settingsError,
-  } = useQuery({
+  const settingsQuery = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SICK_LEAVE_SETTINGS_QUERY_KEY,
     queryFn: () => settingsService.getSettings(),
@@ -128,10 +111,9 @@ export function useSickLeaves(
   // loading покрывает и список, и настройки: PaymentsProvider стартует
   // пересчёт только когда все источники загружены
   return {
-    sickLeaves,
-    settings,
-    loading: isFetching || isError || settingsLoading || settingsError,
-    error: error ? error.message : null,
+    sickLeaves: query.data ?? [],
+    settings: settingsQuery.data ?? DEFAULT_SICK_LEAVE_SETTINGS,
+    ...localQueryState(query, settingsQuery),
     reload,
     addSickLeave,
     updateSickLeave,

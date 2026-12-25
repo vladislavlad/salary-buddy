@@ -1,10 +1,9 @@
-import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
+import { acceptResult, runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import type { SurchargeChange, SurchargeUpdateRequest } from "@/shared/types";
-import { toast } from "@/shared/ui/use-toast";
 import { useSurchargeProvider } from "@/features/surcharge/hooks/useSurchargeProvider";
 import { SurchargeChangeForm } from "./SurchargeChangeForm";
 import { SurchargeChangeCard } from "./SurchargeChangeCard";
@@ -35,10 +34,7 @@ export function SurchargeManager() {
             amount: data.amount,
           });
 
-      if (!result.ok) {
-        toast({ variant: "destructive", description: result.error });
-        return;
-      }
+      if (!acceptResult(result)) return;
 
       setEditingId(null);
       setAddingNew(false);

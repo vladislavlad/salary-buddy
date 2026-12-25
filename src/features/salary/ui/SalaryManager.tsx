@@ -1,4 +1,4 @@
-import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
+import { acceptResult, runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
@@ -11,28 +11,29 @@ import {
   SelectValue,
 } from "@/shared/ui/select";
 import { Button } from "@/shared/ui/button";
-import { NumberField } from "@/shared/ui/numberfield";
+import { PAYMENT_DAYS, validPaymentDays } from "@/shared/types/salary";
 import type {
   Salary,
   SalaryPaymentSettings,
   PaymentDistribution,
-  SalaryChange,
 } from "@/shared/types";
-import { generateSalaryId } from "@/features/salary/model/salaryRules";
+import type { SalaryInput, SalaryService } from "../model/SalaryService";
 import { SalaryChangeForm } from "./SalaryChangeForm";
 import { SalaryChangeCard } from "./SalaryChangeCard";
 
 interface SalaryManagerProps {
   salaries: Salary[];
   paymentSettings: SalaryPaymentSettings;
-  onSalariesChange: (salaries: Salary[]) => Promise<void>;
+  onSaveSalary: SalaryService["save"];
+  onRemoveSalary: SalaryService["remove"];
   onPaymentSettingsChange: (updates: Partial<SalaryPaymentSettings>) => void;
 }
 
 export function SalaryManager({
   salaries,
   paymentSettings,
-  onSalariesChange,
+  onSaveSalary,
+  onRemoveSalary,
   onPaymentSettingsChange,
 }: SalaryManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -43,46 +44,41 @@ export function SalaryManager({
     Temporal.PlainDate.compare(a.effectiveDate, b.effectiveDate),
   );
 
-  const handleAddChange = (data: Omit<SalaryChange, "id"> & { id?: string }) =>
+  const handleSave = (data: SalaryInput) =>
     runWithErrorToast(async () => {
-      const newChange: SalaryChange = {
-        effectiveDate: data.effectiveDate,
-        amount: data.amount,
-        id: data.id ?? generateSalaryId(salaries, data.effectiveDate.year),
-      };
-      const updated = data.id
-        ? salaries.map((c) => (c.id === data.id ? newChange : c))
-        : [...salaries, newChange];
-      await onSalariesChange(updated);
+      if (!acceptResult(await onSaveSalary(data))) return;
       setEditingId(null);
       setAddingNew(false);
     });
 
   const handleDeleteChange = (id: string) =>
-    runWithErrorToast(async () => {
-      await onSalariesChange(salaries.filter((c) => c.id !== id));
-    });
+    runWithErrorToast(() => onRemoveSalary(id));
 
   return (
     <div className="space-y-6">
-      {/* Числа выплат */}
-      <div className="grid grid-cols-2 gap-4">
-        <NumberField
-          label="Число аванса"
-          value={paymentSettings.advancePaymentDay}
-          min={1}
-          max={28}
-          onChange={(val) =>
-            onPaymentSettingsChange({ advancePaymentDay: val })
-          }
-        />
-        <NumberField
-          label="Число зарплаты"
-          value={paymentSettings.salaryPaymentDay}
-          min={1}
-          max={28}
-          onChange={(val) => onPaymentSettingsChange({ salaryPaymentDay: val })}
-        />
+      <div className="space-y-2">
+        <Label htmlFor="payment-days">Аванс и зарплата</Label>
+        <Select
+          value={validPaymentDays(paymentSettings) ? String(paymentSettings.advancePaymentDay) : ""}
+          onValueChange={(value) => {
+            const pair = PAYMENT_DAYS.find((days) => days.advancePaymentDay === Number(value));
+            if (pair) onPaymentSettingsChange(pair);
+          }}
+        >
+          <SelectTrigger id="payment-days">
+            <SelectValue placeholder="Выберите даты выплат" />
+          </SelectTrigger>
+          <SelectContent>
+            {PAYMENT_DAYS.map(({ advancePaymentDay, salaryPaymentDay }) => (
+              <SelectItem key={advancePaymentDay} value={String(advancePaymentDay)}>
+                {advancePaymentDay}-го и {salaryPaymentDay}-го
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Аванс в текущем месяце, зарплата в следующем. В выходной или праздник платим в предыдущий рабочий день.
+        </p>
       </div>
 
       {/* Распределение */}
@@ -120,7 +116,7 @@ export function SalaryManager({
               change={change}
               isEditing={editingId === change.id}
               onEdit={(c) => setEditingId(c.id)}
-              onSave={handleAddChange}
+              onSave={handleSave}
               onDelete={handleDeleteChange}
               onCancelEdit={() => setEditingId(null)}
             />
@@ -143,7 +139,7 @@ export function SalaryManager({
         ) : (
           <div className="rounded-lg border bg-card-secondary p-3">
             <SalaryChangeForm
-              onSave={handleAddChange}
+              onSave={handleSave}
               onCancel={() => setAddingNew(false)}
             />
           </div>

@@ -20,8 +20,8 @@ function createSickLeave(
 
 function createBaseSettings(year: number): SalaryCalculationSettings {
   return {
-    advancePaymentDay: 15,
-    salaryPaymentDay: 30,
+    advancePaymentDay: 25,
+    salaryPaymentDay: 10,
     distribution: "by-worked-days",
     salaryChanges: [
       {

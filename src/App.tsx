@@ -1,3 +1,4 @@
+import { PAYMENT_DAYS_ERROR, validPaymentDays } from "@/shared/types/salary";
 import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import {
@@ -12,6 +13,7 @@ import {
   MapPin,
 } from "lucide-react";
 
+import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { Toaster } from "@/shared/ui/toaster";
 import { CollapsibleSection } from "@/shared/ui/CollapsibleSection";
@@ -27,7 +29,7 @@ import { BonusManager } from "@/features/bonus/ui/BonusManager";
 import { SickLeaveManager } from "@/features/sick-leave/ui/SickLeaveManager";
 import { VacationManager } from "@/features/vacation/ui/VacationManager";
 import { RegionalCoefficientManager } from "@/features/regional-coefficient/ui/RegionalCoefficientManager";
-import { useCalendar } from "@/features/calendar/hooks/useCalendar";
+import { useCalendar, useCalendarForYear } from "@/features/calendar/hooks/useCalendar";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/shared/ui/tooltip";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { useSalaryProvider } from "@/features/salary/hooks/useSalaryProvider";
@@ -36,7 +38,7 @@ import { useVacationsProvider } from "@/features/vacation/hooks/useVacationsProv
 import { useSickLeavesProvider } from "@/features/sick-leave/hooks/useSickLeavesProvider";
 import {
   usePaymentsForYear,
-  useCalendarForYear,
+  usePaymentsStore,
 } from "@/features/payments/hooks/usePaymentsHooks";
 import { useYearSummary } from "@/features/payments/hooks/useYearSummary";
 import { YearSummaryCards } from "@/features/payments/ui/YearSummaryCards";
@@ -50,14 +52,18 @@ function AppContent() {
 
   useAppToast();
 
-  const { salaries, setSalaries } = useSalaryProvider();
+  const { salaries, saveSalary, removeSalary } = useSalaryProvider();
   const { paymentSettings, updatePaymentSettings } =
     useSalaryPaymentSettingsProvider();
   const { vacations } = useVacationsProvider();
   const { sickLeaves } = useSickLeavesProvider();
 
   const calendarData = useCalendarForYear(displayYear);
-  const { fallbackYears } = useCalendar();
+  const { fallbackYears, error: calendarError, retry } = useCalendar();
+  const { absenceError, payments: allPayments } = usePaymentsStore();
+  const nextJanuary = displayYear === MAX_DISPLAY_YEAR
+    ? allPayments.find((p) => p.sourceId === `sal:${displayYear}:12:b` && p.date.year > displayYear)
+    : undefined;
   const payments = usePaymentsForYear(displayYear);
 
   const { vacationDays, sickLeaveDays, totalGross, totalNdfl, totalNet } =
@@ -90,7 +96,8 @@ function AppContent() {
             <SalaryManager
               salaries={salaries}
               paymentSettings={paymentSettings}
-              onSalariesChange={setSalaries}
+              onSaveSalary={saveSalary}
+              onRemoveSalary={removeSalary}
               onPaymentSettingsChange={(updates) =>
                 runWithErrorToast(() => updatePaymentSettings(updates))
               }
@@ -152,7 +159,28 @@ function AppContent() {
               {/* Скроллируемая область календаря */}
               <div className="flex-1 overflow-y-auto calendar-scroll">
                 <div className="pr-3 min-h-full">
-                  {!calendarData ? (
+                  {!validPaymentDays(paymentSettings) && (
+                    <p role="alert" className="text-destructive py-2">
+                      Расчёт приостановлен. Сохранены числа {paymentSettings.advancePaymentDay} и {paymentSettings.salaryPaymentDay}. {PAYMENT_DAYS_ERROR}
+                    </p>
+                  )}
+                  {nextJanuary && (
+                    <p className="text-muted-foreground text-sm py-2">
+                      Зарплата за декабрь ожидается {nextJanuary.date.toLocaleString("ru-RU")}.
+                      Дата предварительная, переносы выходных следующего года не учтены.
+                    </p>
+                  )}
+                  {absenceError && (
+                    <p role="alert" className="text-destructive py-2">
+                      Расчёт приостановлен. {absenceError}
+                    </p>
+                  )}
+                  {calendarError ? (
+                    <div role="alert" className="text-center py-8 space-y-3">
+                      <p>{calendarError}</p>
+                      <Button variant="outline" onClick={retry}>Повторить</Button>
+                    </div>
+                  ) : !calendarData ? (
                     <p className="text-muted-foreground text-center py-8">
                       Загрузка календаря...
                     </p>

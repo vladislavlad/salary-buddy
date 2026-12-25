@@ -1,17 +1,13 @@
-import { useContext } from "react";
-import type { Payment, CalendarData } from "@/shared/types";
+import { useContext, useMemo } from "react";
+import type { Payment } from "@/shared/types";
 import { PaymentsContext } from "@/features/payments/model/PaymentsContext";
-import { useCalendar } from "@/features/calendar/hooks/useCalendar";
 
 export function usePaymentsForYear(year: number): Payment[] {
-  const ctx = useContext(PaymentsContext);
-  if (!ctx) return [];
-  return ctx.payments.filter((p) => p.date.year === year);
-}
-
-export function useCalendarForYear(year: number): CalendarData | null {
-  const { calendars } = useCalendar();
-  return calendars.get(year) ?? null;
+  const payments = useContext(PaymentsContext)?.payments;
+  return useMemo(
+    () => payments?.filter((p) => p.date.year === year) ?? [],
+    [payments, year],
+  );
 }
 
 export function usePaymentsStore() {

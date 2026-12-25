@@ -24,5 +24,16 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
     },
+  },
+  {
+    files: ['src/shared/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '(^|/)features(/|$)',
+          message: 'Общий слой shared не должен зависеть от фич.',
+        }],
+      }],
+    },
   }
 );

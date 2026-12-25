@@ -1,8 +1,11 @@
+import type { VacationsContextValue } from "../model/VacationContext";
+import type { SickLeave } from "@/shared/types";
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type {
   Vacation,
@@ -11,42 +14,35 @@ import type {
 } from "@/shared/types/vacation";
 import type { Result } from "@/shared/result";
 import { VacationApplicationService } from "@/features/vacation/model/VacationApplicationService";
+import { withCalendarDates } from "../model/vacationRules";
 import type { Repository } from "@/shared/repository/Repository";
 import { useCalendar } from "@/features/calendar/hooks/useCalendar";
 
 export const VACATIONS_QUERY_KEY = [...LOCAL_QUERY_KEY, "vacations"] as const;
 
-export interface UseVacationsResult {
-  vacations: Vacation[];
-  loading: boolean;
-  error: string | null;
-  reload(): Promise<void>;
-  addVacation(req: VacationCreateRequest): Promise<Result<Vacation>>;
-  updateVacation(req: VacationUpdateRequest): Promise<Result<Vacation>>;
-  removeVacation(vacationId: string): Promise<void>;
-}
-
 export function useVacations(
   repository: Repository<Vacation, string>,
-): UseVacationsResult {
+  sickLeaveRepository?: Repository<SickLeave>,
+): VacationsContextValue {
   const { calendars } = useCalendar();
   const queryClient = useQueryClient();
 
   // Сервис пересоздаётся при смене календарей: даты отпусков зависят от выходных
   const service = useMemo(
-    () => new VacationApplicationService(repository, calendars),
-    [repository, calendars],
+    () => new VacationApplicationService(repository, calendars, sickLeaveRepository),
+    [repository, calendars, sickLeaveRepository],
   );
 
-  const {
-    data: vacations = [],
-    isFetching,
-    isError,
-    error,
-  } = useQuery({
+  const selectVacations = useCallback(
+    (items: Vacation[]) => items.map((v) => withCalendarDates(v, calendars)),
+    [calendars],
+  );
+
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: VACATIONS_QUERY_KEY,
     queryFn: () => service.findAll(),
+    select: selectVacations,
   });
 
   const invalidate = useCallback(
@@ -85,9 +81,8 @@ export function useVacations(
   );
 
   return {
-    vacations,
-    loading: isFetching || isError,
-    error: error ? error.message : null,
+    vacations: query.data ?? [],
+    ...localQueryState(query),
     reload,
     addVacation,
     updateVacation,

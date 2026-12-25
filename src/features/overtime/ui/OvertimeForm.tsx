@@ -32,12 +32,13 @@ export function OvertimeForm({
   onCancel: () => void;
 }) {
   const [date, setDate] = useState(initial?.date ?? today);
-  const [hours, setHours] = useState(String(initial?.hours ?? 8));
+  const [hoursInput, setHours] = useState(initial?.hours.toString());
   const [chosenMultiplier, setChosenMultiplier] = useState(initial?.multiplier);
   const { calendars } = useCalendar();
   const calendar = calendars.get(date.year);
   const dayOff = calendar ? isDayOff(date, calendar) : undefined;
-  const multiplier = chosenMultiplier ?? (dayOff ? 2 : 1);
+  const hours = hoursInput ?? (dayOff ? "8" : "2");
+  const multiplier = chosenMultiplier ?? 1;
   const hoursId = useId();
   const rateId = useId();
   const dateLabel = useId();
@@ -56,7 +57,7 @@ export function OvertimeForm({
   }
 
   return (
-    <form className="space-y-3" onSubmit={submit}>
+    <form className="space-y-3" noValidate onSubmit={submit}>
       <div className="space-y-1.5" role="group" aria-labelledby={dateLabel}>
         <Label id={dateLabel}>Дата работы</Label>
         <DatePicker value={date} onChange={setDate} />
@@ -64,7 +65,9 @@ export function OvertimeForm({
           <p className="text-xs text-destructive">{dateError}</p>
         ) : dayOff !== undefined ? (
           <p className="text-xs text-muted-foreground">
-            {dayOff ? "Выходной или праздник" : "Рабочий день"}
+            {dayOff
+              ? "Выходной или праздник · от ×2"
+              : "Рабочий день · первые 2 ч от ×1,5, далее от ×2"}
           </p>
         ) : null}
       </div>
@@ -74,7 +77,7 @@ export function OvertimeForm({
           <Input
             id={hoursId}
             type="number"
-            step="any"
+            step={0.5}
             min={0}
             max={24}
             required
@@ -98,7 +101,7 @@ export function OvertimeForm({
             <SelectContent>
               {OVERTIME_MULTIPLIERS.map((rate) => (
                 <SelectItem key={rate} value={String(rate)}>
-                  ×{rate}
+                  {rate === 1 ? "По ТК РФ" : `От ×${rate}`}
                 </SelectItem>
               ))}
             </SelectContent>

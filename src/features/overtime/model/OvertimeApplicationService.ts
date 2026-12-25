@@ -25,7 +25,7 @@ export class OvertimeApplicationService {
             ? "Укажите количество часов больше 0 и не больше 24"
             : issue?.path[0] === "date"
               ? issue.message
-              : "Выберите ставку ×1, ×2 или ×3",
+              : "Выберите ставку по ТК РФ, ×2 или ×3",
       };
     }
 

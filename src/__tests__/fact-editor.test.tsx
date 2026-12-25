@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, render, screen, fireEvent, act, cleanup } from "@testing-library/react";
+import { DatePicker } from "@/shared/ui/datepicker";
 import { localDate } from "@/shared/types/local-date";
 import type { Payment } from "@/shared/types";
 import { useFactEditor } from "@/features/calendar/hooks/useFactEditor";
@@ -298,4 +299,40 @@ it("слишком большая сумма не ломает превью и �
     variant: "destructive",
     description: "Сумма выплаты слишком велика",
   });
+});
+
+it("отклоняет искажённые суммы и принимает рубли с копейками и группировкой", async () => {
+  const payment = makePayment({ type: "surcharge" });
+  const setFact = vi.fn();
+  render(
+    <PaymentsContext.Provider value={{ payments: [payment], canEditFacts: true, setFact }}>
+      <PaymentDetailsPanel payments={[payment]} anchorRef={null} onClose={() => {}} />
+    </PaymentsContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+  const field = screen.getByRole("textbox");
+  const confirm = screen.getByRole("button", { name: "Подтвердить" });
+  for (const value of ["-500", "1,2,3", "1e5", "1.234", "1 23", "0", "500р"]) {
+    fireEvent.change(field, { target: { value } });
+    expect(confirm).toHaveProperty("disabled", true);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.click(confirm);
+    expect(setFact).not.toHaveBeenCalled();
+    expect(field).toHaveProperty("value", value);
+  }
+  fireEvent.change(field, { target: { value: "1 234,56" } });
+  await act(async () => { fireEvent.click(confirm); });
+  expect(setFact).toHaveBeenCalledWith(payment.id, 123456);
+});
+
+it("DatePicker и заголовок выплаты сохраняют первое марта в локальной зоне", () => {
+  const payment = makePayment({ date: localDate(2026, 3, 1) });
+  render(
+    <PaymentsContext.Provider value={{ payments: [payment], canEditFacts: true, setFact: vi.fn() }}>
+      <DatePicker value={payment.date} onChange={vi.fn()} />
+      <PaymentDetailsPanel payments={[payment]} anchorRef={null} onClose={vi.fn()} />
+    </PaymentsContext.Provider>,
+  );
+  expect(screen.getAllByText(/1 марта 2026/)).toHaveLength(2);
 });

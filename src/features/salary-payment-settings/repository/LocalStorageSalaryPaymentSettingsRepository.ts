@@ -1,7 +1,7 @@
 import {
-  SalaryPaymentSettingsSchema,
+  StoredPaymentSettingsSchema,
   type SalaryPaymentSettings,
-} from "@/shared/types";
+} from "@/shared/types/salary";
 import { LocalStorageSingleRepository } from "@/shared/repository/LocalStorageSingleRepository";
 import type { SalaryPaymentSettingsRepository } from "./SalaryPaymentSettingsRepository";
 
@@ -12,6 +12,6 @@ export class LocalStorageSalaryPaymentSettingsRepository
   implements SalaryPaymentSettingsRepository
 {
   constructor() {
-    super(PAYMENT_SETTINGS_STORAGE_KEY, SalaryPaymentSettingsSchema);
+    super(PAYMENT_SETTINGS_STORAGE_KEY, StoredPaymentSettingsSchema);
   }
 }

@@ -12,7 +12,6 @@ import type {
   SurchargeChange,
   Vacation,
 } from "@/shared/types";
-import type { LocalDate } from "@/shared/types/local-date";
 import { calculateAll } from "@/features/payments/model/calculation-engine";
 
 export interface PaymentCalculationInput {
@@ -108,8 +107,8 @@ export class PaymentsApplicationService {
       const existing = await this.paymentsRepository.findAll();
       if (!isCurrent()) return existing;
 
-      // Source-данные ещё не загружены – не перезаписываем репозиторий.
-      if (input.settings.salaryChanges.length === 0) return existing;
+      // Скрываем старый план, сохраняя факты до восстановления оклада.
+      if (input.settings.salaryChanges.length === 0) return [];
 
       const recalculated = mergeFacts(this.compute(input, existing), existing);
       if (!paymentsEqual(existing, recalculated)) {
@@ -120,7 +119,7 @@ export class PaymentsApplicationService {
   }
 
   /**
-   * Устанавливает факт на платеже и пересчитывает от его даты.
+   * Устанавливает факт на платеже и пересчитывает зависимые выплаты.
    */
   setFact(
     paymentId: string,
@@ -128,6 +127,9 @@ export class PaymentsApplicationService {
     input?: PaymentCalculationInput,
   ): Promise<Payment[]> {
     return serializeRepositoryUpdate(this.paymentsRepository, async () => {
+      if (input && input.settings.salaryChanges.length === 0) {
+        throw new Error("Добавьте оклад перед изменением выплаты");
+      }
       const allPayments = await this.paymentsRepository.findAll();
 
       const target = allPayments.find((p) => p.id === paymentId);
@@ -143,11 +145,8 @@ export class PaymentsApplicationService {
         return updated;
       }
 
-      // Пересчитываем от даты платежа с обновлёнными фактами.
-      const recalculated = mergeFacts(
-        this.compute(input, updated, target.date),
-        updated,
-      );
+      // Доход за прошлый месяц может влиять на уже выплаченные отпускные.
+      const recalculated = mergeFacts(this.compute(input, updated), updated);
       await this.paymentsRepository.saveAll(recalculated);
       return recalculated;
     });
@@ -156,13 +155,11 @@ export class PaymentsApplicationService {
   private compute(
     input: PaymentCalculationInput,
     existingPayments: Payment[],
-    recalcFrom?: LocalDate,
   ): Payment[] {
     return calculateAll({
       ...input,
       calendarsByYear: input.calendars,
       existingPayments,
-      recalcFrom,
     });
   }
 }

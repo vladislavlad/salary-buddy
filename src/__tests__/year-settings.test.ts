@@ -86,7 +86,7 @@ describe("yearSettings: реестр", () => {
     expect(getYearSettings(2028)).toEqual(getYearSettings(2027));
   });
 
-  it("getContributionBase: значения 2018–2026", () => {
+  it("getContributionBase: значения 2018–2027", () => {
     expect(getContributionBase(2018)).toBe(102_000_000);
     expect(getContributionBase(2019)).toBe(115_000_000);
     expect(getContributionBase(2020)).toBe(129_240_000);
@@ -96,11 +96,12 @@ describe("yearSettings: реестр", () => {
     expect(getContributionBase(2024)).toBe(222_500_000);
     expect(getContributionBase(2025)).toBe(275_900_000);
     expect(getContributionBase(2026)).toBe(297_900_000);
+    expect(getContributionBase(2027)).toBe(331_100_000);
   });
 
   it("getContributionBase: fallback – ближайший предыдущий год", () => {
     expect(getContributionBase(2017)).toBe(102_000_000);
-    expect(getContributionBase(2027)).toBe(297_900_000);
+    expect(getContributionBase(2028)).toBe(331_100_000);
   });
 
   it("RC_BASE_BRACKETS: 13% до 5 млн, 15% свыше", () => {
@@ -117,7 +118,7 @@ describe("yearSettings: реестр", () => {
 });
 
 describe("yearSettings: праздничные дни года", () => {
-  it("состав: 1–6 января и 8 января, 23.02, 08.03, 01.05, 09.05, 12.06, 04.11", () => {
+  it("состав: 1–8 января, 23.02, 08.03, 01.05, 09.05, 12.06, 04.11", () => {
     expect(getYearHolidays(2024)).toEqual([
       [1, 1],
       [1, 2],
@@ -125,6 +126,7 @@ describe("yearSettings: праздничные дни года", () => {
       [1, 4],
       [1, 5],
       [1, 6],
+      [1, 7],
       [1, 8],
       [2, 23],
       [3, 8],
@@ -135,9 +137,9 @@ describe("yearSettings: праздничные дни года", () => {
     ]);
   });
 
-  it("7 января не входит в список", () => {
+  it("7 января входит в список", () => {
     const holidays = getYearHolidays(2024);
-    expect(holidays.some(([m, d]) => m === 1 && d === 7)).toBe(false);
+    expect(holidays.some(([m, d]) => m === 1 && d === 7)).toBe(true);
   });
 
   it("одинаковый список для всех поддерживаемых годов", () => {
@@ -153,9 +155,9 @@ describe("yearSettings: праздничные дни года", () => {
 });
 
 describe("yearSettings: per-field fallback", () => {
-  it("2027: не установленные настройки – из 2026", () => {
+  it("2027: новый МРОТ и последний известный лимит по травме", () => {
     const s = getYearSettings(2027);
-    expect(s.mrotKop).toBe(2_709_300);
+    expect(s.mrotKop).toBe(2_893_500);
     expect(s.workInjuryMonthlyBenefitKop).toBe(12_578_916);
   });
 

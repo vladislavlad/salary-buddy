@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { createQueryClient } from "@/app/createQueryClient";
 import { StorageError } from "@/shared/repository/StorageError";
 import { LOCAL_QUERY_KEY } from "@/shared/query/localQuery";
 import { localDate } from "@/shared/types/local-date";
+import { App } from "@/App";
 import { AppProviders } from "@/app/AppProviders";
+import { useCalendar } from "@/features/calendar/hooks/useCalendar";
 import { usePaymentsStore } from "@/features/payments/hooks/usePaymentsHooks";
 import { useSalaryProvider } from "@/features/salary/hooks/useSalaryProvider";
 import { useImportExport } from "@/features/import-export/hooks/useImportExport";
@@ -15,7 +17,10 @@ import { toast } from "@/shared/ui/use-toast";
 import { makeImportExportRepositories } from "./fixtures/importExportRepositories";
 import * as repositories from "@/app/repositories";
 
-vi.mock("@/shared/ui/use-toast", () => ({ toast: vi.fn() }));
+vi.mock("@/shared/ui/use-toast", () => {
+  const toast = vi.fn();
+  return { toast, useToast: () => ({ toast, toasts: [] }) };
+});
 vi.mock("@/app/repositories", async () => {
   const { makeImportExportRepositories } =
     await import("./fixtures/importExportRepositories");
@@ -41,6 +46,7 @@ afterEach(() => {
   cleanup();
   clients.forEach((client) => client.clear());
   clients.length = 0;
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -60,6 +66,7 @@ function setup() {
   const hook = renderHook(
     () => ({
       payments: usePaymentsStore(),
+      calendar: useCalendar(),
       salary: useSalaryProvider(),
       transfer: useImportExport(),
     }),
@@ -115,12 +122,8 @@ it("при сбое фонового пересчёта показывает о�
     new Error("Нет записи расчёта"),
   );
   await act(async () => {
-    await result.current.salary.setSalaries(
-      result.current.salary.salaries.map((salary) => ({
-        ...salary,
-        amount: salary.amount + 100_000,
-      })),
-    );
+    const salary = result.current.salary.salaries[0]!;
+    await result.current.salary.saveSalary({ ...salary, amount: salary.amount + 100_000 });
   });
   await waitFor(() =>
     expect(toast).toHaveBeenCalledWith({
@@ -136,6 +139,7 @@ it("сохраняет факт аванса при переносе даты п
   await repositories.salaryPaymentSettingsRepository.save({
     ...settings,
     advancePaymentDay: 22,
+    salaryPaymentDay: 7,
   });
   const sourceId = "sal:2027:02:a";
   const fact = 4_000_000;
@@ -196,12 +200,8 @@ it("импорт сохраняет свои факты и оклад при н�
   );
   await ready;
   await act(async () => {
-    await result.current.salary.setSalaries(
-      result.current.salary.salaries.map((salary) => ({
-        ...salary,
-        amount: 15_000_000,
-      })),
-    );
+    const salary = result.current.salary.salaries[0]!;
+    await result.current.salary.saveSalary({ ...salary, amount: 15_000_000 });
   });
   let importing = Promise.resolve();
   act(() => {
@@ -255,7 +255,9 @@ it("ошибка чтения источника сохраняет прежни
   await waitFor(() =>
     expect(result.current.payments.payments).toEqual([previous]),
   );
-  expect(result.current.salary.loading).toBe(true);
+  await waitFor(() => expect(result.current.salary.error).toBe("Не удалось прочитать оклад"));
+  expect(result.current.salary.loading).toBe(false);
+  expect(result.current.salary.ready).toBe(false);
   expect(result.current.payments.canEditFacts).toBe(false);
   expect(write).not.toHaveBeenCalled();
   expect(toast).toHaveBeenCalledWith({
@@ -269,4 +271,94 @@ it("ошибка чтения источника сохраняет прежни
   await waitFor(() => expect(result.current.salary.loading).toBe(false));
   await waitFor(() => expect(result.current.payments.canEditFacts).toBe(true));
   await waitFor(() => expect(write).toHaveBeenCalled());
+});
+
+it("после удаления последнего оклада скрывает план и блокирует изменение фактов", async () => {
+  const { result } = setup();
+  await waitFor(() => expect(result.current.payments.payments.length).toBeGreaterThan(0));
+  const salaries = result.current.salary.salaries;
+  const target = result.current.payments.payments.find(p => p.gross > 0)!;
+  await act(async () => { await result.current.payments.setFact(target.id, 1234567); });
+  await act(async () => {
+    await result.current.salary.removeSalary(salaries[0]!.id);
+  });
+  await waitFor(() => expect(result.current.salary.salaries).toHaveLength(0));
+  expect(result.current.payments.canEditFacts).toBe(false);
+  expect(result.current.payments.payments).toHaveLength(0);
+  await expect(result.current.payments.setFact(target.id, undefined)).rejects.toThrow();
+  await act(async () => {
+    const { effectiveDate, amount } = salaries[0]!;
+    await result.current.salary.saveSalary({ effectiveDate, amount });
+  });
+  await waitFor(() => expect(result.current.payments.payments.find(p => p.id === target.id)?.fact).toBe(1234567));
+});
+
+it("ошибка настроек календаря завершает загрузку и блокирует запись до успешного повтора", async () => {
+  const read = vi.spyOn(repositories.calendarSettingsRepository, "get")
+    .mockRejectedValueOnce(new Error("Нет доступа"));
+  const write = vi.spyOn(repositories.paymentsRepository, "saveAll");
+  const { result } = setup();
+  await waitFor(() => expect(result.current.calendar.error).toContain("настройки календаря"));
+  expect(result.current.calendar.isLoading).toBe(false);
+  expect(result.current.payments.canEditFacts).toBe(false);
+  expect(result.current.calendar.calendars.size).toBe(0);
+  expect(write).not.toHaveBeenCalled();
+  act(() => result.current.calendar.retry());
+  await waitFor(() => expect(result.current.payments.payments.length).toBeGreaterThan(0));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(result.current.calendar.error).toBeNull();
+  expect(result.current.payments.canEditFacts).toBe(true);
+  expect(write).toHaveBeenCalled();
+});
+
+it("на экране календаря можно повторить чтение настроек без перезагрузки страницы", async () => {
+  const client = createQueryClient();
+  clients.push(client);
+  vi.stubGlobal("localStorage", { getItem: vi.fn() });
+  vi.stubGlobal("sessionStorage", { getItem: vi.fn() });
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.spyOn(repositories.calendarSettingsRepository, "get")
+    .mockRejectedValueOnce(new Error("Нет доступа"));
+  const write = vi.spyOn(repositories.paymentsRepository, "saveAll");
+  render(<QueryClientProvider client={client}><App /></QueryClientProvider>);
+  const retry = await screen.findByRole("button", { name: "Повторить" });
+  expect(screen.getByRole("alert").textContent).toContain("настройки календаря");
+  expect(screen.queryByText("Загрузка календаря...")).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(write).toHaveBeenCalled());
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("несогласованный старый график можно исправить в интерфейсе без потери выплат", async () => {
+  const client = createQueryClient();
+  clients.push(client);
+  vi.stubGlobal("localStorage", { getItem: vi.fn() });
+  vi.stubGlobal("sessionStorage", { getItem: vi.fn() });
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  const settings = repositories.salaryPaymentSettingsRepository;
+  await settings.save({ advancePaymentDay: 17, salaryPaymentDay: 13, distribution: "by-worked-days" });
+  const write = vi.spyOn(repositories.paymentsRepository, "saveAll");
+  const save = vi.spyOn(settings, "save");
+  render(<QueryClientProvider client={client}><App /></QueryClientProvider>);
+  expect((await screen.findByRole("alert")).textContent).toContain("17 и 13");
+  expect(write).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Настройки зарплаты" }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Аванс и зарплата" }), { key: "ArrowDown" });
+  fireEvent.click(screen.getByRole("option", { name: "30-го и 15-го" }));
+  await waitFor(() => expect(write).toHaveBeenCalled());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(save).toHaveBeenCalledOnce();
+  expect(await settings.get()).toEqual({
+    advancePaymentDay: 30, salaryPaymentDay: 15, distribution: "by-worked-days",
+  });
 });

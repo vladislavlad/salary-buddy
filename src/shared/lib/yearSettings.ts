@@ -90,9 +90,8 @@ const YEAR_SETTINGS: Record<number, Partial<YearSettings>> = {
     ndflBrackets: NDFL_PROGRESSIVE_2025,
     rcSeparateBase: { salary: true, averageEarnings: true },
   },
-  // МРОТ, предельная база взносов и макс. выплата по травме на 2027 ещё не
-  // установлены (на 08.2026) – разрешаются из 2026.
   2027: {
+    mrotKop: 2_893_500, // ст. 14 Федерального закона № 357-ФЗ
     ndflBrackets: NDFL_PROGRESSIVE_2025,
     rcSeparateBase: { salary: true, averageEarnings: true },
   },
@@ -111,6 +110,7 @@ const CONTRIBUTION_BASE_BY_YEAR: Partial<Record<number, number>> = {
   2024: 222_500_000,
   2025: 275_900_000,
   2026: 297_900_000,
+  2027: 331_100_000,
 };
 
 // Отдельная база для части РК (п. 6.2 ст. 210 НК РФ): 13% до 5 млн ₽ в год,
@@ -128,6 +128,7 @@ const STATUTORY_HOLIDAYS: [number, number][] = [
   [1, 4],
   [1, 5],
   [1, 6],
+  [1, 7],
   [1, 8],
   [2, 23],
   [3, 8],

@@ -18,8 +18,8 @@ import { loadCalendars } from "@/__tests__/fixtures/calendars.ts";
 describe("buildSalaryEvents", () => {
   function makeSettings(): SalaryCalculationSettings {
     return {
-      advancePaymentDay: 15,
-      salaryPaymentDay: 30,
+      advancePaymentDay: 25,
+      salaryPaymentDay: 10,
       distribution: "by-worked-days",
       salaryChanges: [
         { id: "1", effectiveDate: ld(2025, 1, 1), amount: 100_000 * 100 },

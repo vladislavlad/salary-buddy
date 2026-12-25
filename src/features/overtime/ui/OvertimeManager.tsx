@@ -7,9 +7,11 @@ import { usePaymentsStore } from "@/features/payments/hooks/usePaymentsHooks";
 import { localToDate, type LocalDate } from "@/shared/types/local-date";
 import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
+import { acceptResult } from "@/shared/ui/runWithErrorToast";
 import { toast } from "@/shared/ui/use-toast";
 import { useOvertime } from "../hooks/useOvertime";
-import type { OvertimeInput } from "../model/overtime";
+import { useCalendar } from "@/features/calendar/hooks/useCalendar";
+import { overtimeRates, type OvertimeInput } from "../model/overtime";
 import { OvertimeForm } from "./OvertimeForm";
 
 function formatDate(date: LocalDate) {
@@ -17,9 +19,11 @@ function formatDate(date: LocalDate) {
 }
 
 export function OvertimeManager() {
-  const { overtime, saveOvertime, removeOvertime, loading, saving } =
+  const { overtime, saveOvertime, removeOvertime, ready, saving } =
     useOvertime();
   const { payments } = usePaymentsStore();
+  const { calendars } = useCalendar();
+  const rates = overtimeRates(overtime, calendars);
   const [form, setForm] = useState<"new" | { id: string } | null>(null);
   const entries = [...overtime].sort((a, b) =>
     Temporal.PlainDate.compare(b.date, a.date),
@@ -33,8 +37,7 @@ export function OvertimeManager() {
   async function save(input: OvertimeInput, id?: string) {
     try {
       const result = await saveOvertime({ input, id });
-      if (result.ok) setForm(null);
-      else toast({ variant: "destructive", description: result.error });
+      if (acceptResult(result)) setForm(null);
     } catch {
       toast({
         variant: "destructive",
@@ -57,12 +60,21 @@ export function OvertimeManager() {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Оплата за часы сверх графика добавляется к ближайшему авансу или
-        зарплате.
+        Оплата сверх нормы без отгула — с зарплатой за месяц работы. В расчёт
+        входят оклад, доплата, премии месяца и районный коэффициент. С 1
+        сентября 2026 года начиная со 121-го сверхурочного часа за год — от ×2.
       </p>
       {entries.map((entry) => {
         const payment = paymentsBySource.get(entry.id);
         const label = formatDate(entry.date);
+        const rate = rates.get(entry.id);
+        const parts =
+          rate &&
+          ([
+            [rate.atOneAndHalf, "1,5"],
+            [rate.atDouble, "2"],
+            [rate.atTriple, "3"],
+          ] as const);
         return (
           <div
             key={entry.id}
@@ -80,11 +92,27 @@ export function OvertimeManager() {
                 <div className="min-w-0 space-y-0.5">
                   <p className="font-medium">{label}</p>
                   <p className="text-sm text-muted-foreground">
-                    {entry.hours.toLocaleString("ru-RU", {
-                      maximumFractionDigits: 20,
-                    })}{" "}
-                    ч ×{entry.multiplier}
+                    {parts
+                      ? parts
+                          .filter(([hours]) => hours > 0)
+                          .map(
+                            ([hours, factor]) =>
+                              `${hours.toLocaleString("ru-RU")} ч ×${factor}`,
+                          )
+                          .join(" + ")
+                      : `${entry.hours} ч`}
                   </p>
+                  {rate && !rate.dayOff && rate.dayHours > 4 && (
+                    <p className="text-xs text-destructive">
+                      Свыше 4 ч за день. Проверьте ограничения по ст. 99 ТК РФ.
+                    </p>
+                  )}
+                  {rate && !rate.dayOff && rate.yearHours > 120 && (
+                    <p className="text-xs text-destructive">
+                      Превышены 120 ч за год. Проверьте условия допуска по ст.
+                      99 ТК РФ.
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     {payment ? (
                       <>
@@ -138,7 +166,7 @@ export function OvertimeManager() {
           <Button
             type="button"
             className="w-full"
-            disabled={loading || saving}
+            disabled={!ready || saving}
             onClick={() => setForm("new")}
           >
             <Plus className="w-4 h-4" />

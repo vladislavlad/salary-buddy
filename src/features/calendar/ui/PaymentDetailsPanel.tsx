@@ -129,6 +129,7 @@ export function PaymentDetailsPanel({
   const {
     editingId,
     editValue,
+    editingContext,
     setEditValue,
     editPreviewGrossKop,
     startEdit,
@@ -260,7 +261,8 @@ export function PaymentDetailsPanel({
                   editValue={editValue}
                   setEditValue={setEditValue}
                   editPreviewGrossKop={editPreviewGrossKop}
-                  confirmDisabled={!canEditFacts}
+                  invalid={editValue.length > 0 && !editingContext?.validNet}
+                  confirmDisabled={!canEditFacts || !editingContext?.validNet}
                   onConfirm={confirmFact}
                   onCancel={cancelEdit}
                 />

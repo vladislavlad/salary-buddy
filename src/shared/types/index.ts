@@ -89,6 +89,3 @@ export {
   type RegionalCoefficientCreateRequest,
   type RegionalCoefficientUpdateRequest,
 } from "./regionalCoefficient";
-
-// Export/Import
-export { ExportDataSchema, type ExportData } from "./exportImport";

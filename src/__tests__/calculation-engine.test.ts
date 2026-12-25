@@ -10,8 +10,8 @@ describe("calculation-engine", () => {
     const year = 2025;
 
     const settings: SalaryCalculationSettings = {
-      advancePaymentDay: 15,
-      salaryPaymentDay: 30,
+      advancePaymentDay: 25,
+      salaryPaymentDay: 10,
       distribution: "by-worked-days",
       salaryChanges: [
         {

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { Payment } from "@/shared/types";
 import {
   factGrossFromNet,
+  FactNetSchema,
   getFactCalculationContext,
 } from "@/features/payments/model/factCalculation";
 import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
@@ -24,16 +25,11 @@ export function useFactEditor(
     if (!editingId) return null;
     const payment = payments.find((p) => p.id === editingId);
     if (!payment) return null;
-    // Пользователь вводит рубли на руки → конвертируем в копейки
-    const netValRub = parseFloat(
-      editValue.replace(/[^0-9.,]/g, "").replace(",", "."),
-    );
-    const roundedNetKop = Math.round(netValRub * 100);
-    const validNet = Number.isSafeInteger(roundedNetKop) && roundedNetKop > 0;
+    const net = FactNetSchema.safeParse(editValue);
     return {
       payment,
-      validNet,
-      roundedNetKop,
+      validNet: net.success,
+      roundedNetKop: net.success ? net.data : 0,
       ...getFactCalculationContext(payment),
     };
   }, [editingId, payments, editValue]);

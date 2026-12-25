@@ -3,12 +3,18 @@
 export type Theme = "light" | "dark";
 
 export function loadStoredTheme(): Theme | null {
-  const stored = localStorage.getItem("theme");
-  // Валидация: произвольная строка из storage темой не является.
-  if (stored === "dark" || stored === "light") return stored;
-  return null;
+  try {
+    const stored = localStorage.getItem("theme");
+    return stored === "dark" || stored === "light" ? stored : null;
+  } catch {
+    return null;
+  }
 }
 
 export function storeTheme(theme: Theme): void {
-  localStorage.setItem("theme", theme);
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {
+    // Без доступа к хранилищу тема остаётся в состоянии компонента.
+  }
 }

@@ -1,25 +1,14 @@
-import type { CalendarData, Vacation, PaymentType } from "@/shared/types";
+import type { CalendarData, Vacation } from "@/shared/types";
 import type { LocalDate } from "@/shared/types/local-date";
 import { localDate as ld } from "@/shared/types/local-date";
 import { Temporal } from "@js-temporal/polyfill";
 import { findPreviousWorkday } from "@/features/calendar/model/calendar";
 import { dateToKey } from "@/shared/lib/utils";
+import { effectiveRcGross } from "./rcTax";
 import { AVG_MONTH_DAYS } from "./types";
+import type { IncomeRecord } from "./income";
 
-/**
- * Доход для среднего заработка учитывается по МЕСЯЦУ НАЧИСЛЕНИЯ (за который
- * заработан), а не по дате фактической выплаты. Например, зарплата за февраль,
- * выплаченная в начале марта, относится к февралю.
- */
-export interface IncomeRecord {
-  type: PaymentType;
-  /** Первый день месяца начисления – по нему определяется расчётный период. */
-  accrualDate: LocalDate;
-  grossKop: number;
-  factKop?: number;
-  /** Часть gross, относящаяся к районному коэффициенту (для выделения в отдельную базу НДФЛ). */
-  rcKop?: number;
-}
+export type { IncomeRecord } from "./income";
 
 export function getIncomeForPeriod(
   fromDate: LocalDate,
@@ -53,7 +42,7 @@ export function getRcForPeriod(
       Temporal.PlainDate.compare(r.accrualDate, fromDate) >= 0 &&
       Temporal.PlainDate.compare(r.accrualDate, toDate) < 0
     ) {
-      total += r.rcKop ?? 0;
+      total += effectiveRcGross(r.factKop ?? r.grossKop, r.grossKop, r.rcKop ?? 0);
     }
   }
 
@@ -84,6 +73,7 @@ export function calculateVacationPayment(
   year: number,
   calendarData: CalendarData,
   paymentsForIncome: IncomeRecord[],
+  calendarsByYear?: ReadonlyMap<number, CalendarData>,
 ): {
   grossKop: number;
   paymentDate: LocalDate;
@@ -175,9 +165,9 @@ export function calculateVacationPayment(
     return null;
   }
 
-  const firstDateInYear = datesInYear[0]!;
-  const paymentDateRaw = firstDateInYear.subtract({ days: 3 });
-  const adjustedPaymentDate = findPreviousWorkday(paymentDateRaw, calendarData);
+  // Между выплатой и началом всего отпуска оставляем три полных дня.
+  const paymentDateRaw = vacation.startDate.subtract({ days: 4 });
+  const adjustedPaymentDate = findPreviousWorkday(paymentDateRaw, calendarData, calendarsByYear);
 
   return {
     grossKop,

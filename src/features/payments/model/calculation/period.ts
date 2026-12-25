@@ -30,11 +30,10 @@ export function calculatePeriodGross(
   startDay: number,
   endDay: number,
   absenceDaysSet: Set<string>,
-  totalWorkdaysInMonth: number,
   calendarData: CalendarData,
   sortedChanges: readonly SalaryChange[],
   sortedCoefficients?: readonly RegionalCoefficientChange[],
-): number {
+): { grossNumerator: number; rcNumerator: number; percent?: number } {
   const workdays = getWorkdaysInRange(
     year,
     month,
@@ -42,7 +41,9 @@ export function calculatePeriodGross(
     endDay,
     calendarData,
   );
-  let grossKop = 0;
+  let grossNumerator = 0;
+  let rcNumerator = 0;
+  const rates = new Set<number>();
 
   for (const day of workdays) {
     if (absenceDaysSet.has(dateToKey(day))) continue;
@@ -50,18 +51,17 @@ export function calculatePeriodGross(
     const salaryKop = getSalaryForDate(day, sortedChanges);
     if (salaryKop <= 0) continue;
 
-    let dailyKop = salaryKop;
-    if (sortedCoefficients && sortedCoefficients.length > 0) {
-      const pct = getCoefficientForDate(day, sortedCoefficients);
-      if (pct > 0) {
-        dailyKop = Math.round(salaryKop * (1 + pct / 100));
-      }
-    }
-
-    grossKop += divideRound(dailyKop, totalWorkdaysInMonth);
+    const pct = getCoefficientForDate(day, sortedCoefficients ?? []);
+    rates.add(pct);
+    grossNumerator += salaryKop * (100 + pct);
+    rcNumerator += salaryKop * pct;
   }
 
-  return grossKop;
+  return {
+    grossNumerator,
+    rcNumerator,
+    percent: rates.size === 1 ? rates.values().next().value : undefined,
+  };
 }
 
 export function calculateByWorkedDays(

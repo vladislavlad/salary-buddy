@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type { CalendarSettings } from "@/shared/types";
 import type { CalendarSettingsRepository } from "@/features/calendar/repository/CalendarSettingsRepository";
@@ -18,15 +19,19 @@ const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
 
 /** Настройка «учитывать ковидные дни»; значение по умолчанию – «нет». */
 export function useCalendarSettings(repository: CalendarSettingsRepository) {
-  const { data, isFetching, isError } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: CALENDAR_SETTINGS_QUERY_KEY,
     queryFn: () => repository.get(),
   });
 
-  const settings = data ?? DEFAULT_CALENDAR_SETTINGS;
+  const settings = query.data ?? DEFAULT_CALENDAR_SETTINGS;
   return {
     accountForCoronavirusDays: settings.accountForCoronavirusDays,
-    loading: isFetching || isError,
+    ...localQueryState(query),
+    error: query.isError ? "Не удалось прочитать настройки календаря" : null,
+    retry: () => {
+      void query.refetch();
+    },
   };
 }

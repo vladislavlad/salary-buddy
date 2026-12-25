@@ -2,7 +2,14 @@ import { z } from "zod";
 import { PaymentDistributionSchema } from "./enums";
 import { LocalDateSchema } from "./local-date";
 
-const MAX_PAYMENT_DAY = 28;
+// График двух выплат за периоды 1–15 и 16–конец месяца.
+export const PAYMENT_DAYS = Array.from({ length: 15 }, (_, i) => ({
+  advancePaymentDay: i + 16,
+  salaryPaymentDay: i + 1,
+}));
+
+export const PAYMENT_DAYS_ERROR =
+  "Выберите согласованные даты аванса и зарплаты в настройках зарплаты.";
 
 // Изменение оклада (запись в списке) – amount хранится в копейках.
 export const SalaryChangeSchema = z.object({
@@ -18,25 +25,33 @@ export const SalarySchema = SalaryChangeSchema;
 
 export type Salary = z.infer<typeof SalarySchema>;
 
-// Настройки дат и режима выплат.
-export const SalaryPaymentSettingsSchema = z.object({
-  advancePaymentDay: z
-    .number()
-    .min(1)
-    .max(MAX_PAYMENT_DAY, `Число аванса от 1 до ${MAX_PAYMENT_DAY}`),
-  salaryPaymentDay: z
-    .number()
-    .min(1)
-    .max(MAX_PAYMENT_DAY, `Число зарплаты от 1 до ${MAX_PAYMENT_DAY}`),
+// Хранилище допускает чтение несогласованной пары для явного исправления
+// пользователем. До исправления нельзя пересчитывать или импортировать её.
+export const StoredPaymentSettingsSchema = z.object({
+  advancePaymentDay: z.number().min(1).max(30),
+  salaryPaymentDay: z.number().min(1).max(28),
   distribution: PaymentDistributionSchema,
 });
 
-export type SalaryPaymentSettings = z.infer<typeof SalaryPaymentSettingsSchema>;
+export type SalaryPaymentSettings = z.infer<typeof StoredPaymentSettingsSchema>;
+
+export function validPaymentDays(settings: SalaryPaymentSettings): boolean {
+  return PAYMENT_DAYS.some(
+    ({ advancePaymentDay, salaryPaymentDay }) =>
+      settings.advancePaymentDay === advancePaymentDay &&
+      settings.salaryPaymentDay === salaryPaymentDay,
+  );
+}
+
+export const SalaryPaymentSettingsSchema = StoredPaymentSettingsSchema.refine(
+  validPaymentDays,
+  PAYMENT_DAYS_ERROR,
+);
 
 export const SalaryCalculationSettingsSchema =
-  SalaryPaymentSettingsSchema.extend({
+  StoredPaymentSettingsSchema.extend({
     salaryChanges: z.array(SalaryChangeSchema),
-  });
+  }).refine(validPaymentDays, PAYMENT_DAYS_ERROR);
 
 export type SalaryCalculationSettings = z.infer<
   typeof SalaryCalculationSettingsSchema

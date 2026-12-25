@@ -6,6 +6,7 @@ import { CalendarContext } from "@/features/calendar/model/CalendarContext";
 import { VacationsProvider } from "@/features/vacation/model/VacationsProvider";
 import { useVacationsProvider } from "@/features/vacation/hooks/useVacationsProvider";
 import { localDate } from "@/shared/types/local-date";
+import type { Vacation } from "@/shared/types";
 import { loadCalendars } from "./fixtures/calendars";
 import { InMemoryRepository } from "./fixtures/InMemoryRepository";
 
@@ -29,11 +30,11 @@ describe("VacationsProvider", () => {
     vi.clearAllMocks();
   });
 
-  function setup() {
+  function setup(stored: Vacation[] = []) {
     const ref: { current: ReturnType<typeof useVacationsProvider> | null } = {
       current: null,
     };
-    const repository = new InMemoryRepository([]);
+    const repository = new InMemoryRepository<Vacation>(stored);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -45,6 +46,8 @@ describe("VacationsProvider", () => {
           value={{
             calendars: loadCalendars(2025, 2026),
             isLoading: false,
+            error: null,
+            retry: () => {},
             displayYears: [2025, 2026],
             fallbackYears: new Set(),
           }}
@@ -63,6 +66,22 @@ describe("VacationsProvider", () => {
     const { ref } = setup();
     await waitFor(() => expect(ref.current).not.toBeNull());
     expect(ref.current!.vacations).toEqual([]);
+  });
+
+  it("для сохранённого переходящего отпуска применяет новый календарь без записи в хранилище", async () => {
+    const startDate = localDate(2025, 12, 25);
+    const stored: Vacation = {
+      id: "vac:2025:01",
+      type: "paid",
+      startDate,
+      calendarDays: 14,
+      dates: Array.from({ length: 14 }, (_, days) => startDate.add({ days })),
+    };
+    const { ref, repository } = setup([stored]);
+    await waitFor(() =>
+      expect(ref.current?.vacations[0]?.dates[13]?.toString()).toBe("2026-01-15"),
+    );
+    expect((await repository.findAll())[0]?.dates[13]?.toString()).toBe("2026-01-07");
   });
 
   it("addVacation добавляет отпуск и сохраняет в repository", async () => {

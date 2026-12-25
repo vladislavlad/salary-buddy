@@ -8,6 +8,7 @@ interface FactEditorInlineProps {
   setEditValue: (v: string) => void;
   editPreviewGrossKop: number | null;
   confirmDisabled: boolean;
+  invalid: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -17,6 +18,7 @@ export function FactEditorInline({
   setEditValue,
   editPreviewGrossKop,
   confirmDisabled,
+  invalid,
   onConfirm,
   onCancel,
 }: FactEditorInlineProps) {
@@ -35,6 +37,7 @@ export function FactEditorInline({
         ref={inputRef}
         type="text"
         inputMode="decimal"
+        aria-invalid={invalid}
         value={editValue}
         onChange={(e) => setEditValue(e.target.value)}
         onKeyDown={(e) => {
@@ -43,6 +46,11 @@ export function FactEditorInline({
         }}
         placeholder="Сумма на руки"
       />
+      {invalid && (
+        <p role="alert" className="text-xs text-destructive">
+          Введите сумму больше нуля, например 1 234,56
+        </p>
+      )}
       {editPreviewGrossKop != null && (
         <p className="text-xs text-muted-foreground">
           До НДФЛ: <Money amount={editPreviewGrossKop} />

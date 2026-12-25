@@ -15,8 +15,13 @@ function range(from: number, to: number): number[] {
 }
 
 export function CalendarProvider({ children }: { children: React.ReactNode }) {
-  const { accountForCoronavirusDays, loading: settingsLoading } =
-    useCalendarSettingsProvider();
+  const {
+    accountForCoronavirusDays,
+    loading: settingsLoading,
+    ready: settingsReady,
+    error: settingsError,
+    retry: retrySettings,
+  } = useCalendarSettingsProvider();
   const displayYears = useMemo(
     () => range(MIN_DISPLAY_YEAR, MAX_DISPLAY_YEAR),
     [],
@@ -26,7 +31,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     queries: displayYears.map((year) => ({
       queryKey: ["calendar", year, "covid", accountForCoronavirusDays] as const,
       queryFn: () => fetchCalendar(year, accountForCoronavirusDays),
-      enabled: !settingsLoading,
+      enabled: settingsReady,
       staleTime: Infinity,
       networkMode: "always" as const,
       retry: false,
@@ -56,15 +61,23 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     return { calendars: calMap, fallbackYears: fbSet, allLoaded: loaded };
   }, [calendarResults, displayYears]);
 
-  const value = useMemo(
-    () => ({
-      calendars,
-      fallbackYears,
-      isLoading: settingsLoading || !allLoaded,
-      displayYears,
-    }),
-    [calendars, fallbackYears, allLoaded, settingsLoading, displayYears],
-  );
+  const failed = calendarResults.filter((result) => result.isError);
+  const error =
+    settingsError ?? (failed.length ? "Не удалось загрузить календарь" : null);
+  const value = {
+    calendars,
+    fallbackYears,
+    isLoading: settingsLoading || (!settingsError && !allLoaded),
+    displayYears,
+    error,
+    retry() {
+      if (settingsError) {
+        retrySettings();
+        return;
+      }
+      for (const result of failed) void result.refetch();
+    },
+  };
 
   return (
     <CalendarContext.Provider value={value}>

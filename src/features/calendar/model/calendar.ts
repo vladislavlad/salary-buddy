@@ -56,11 +56,18 @@ export function isDayOff(date: LocalDate, calendarData: CalendarData): boolean {
 export function findPreviousWorkday(
   date: LocalDate,
   calendarData: CalendarData,
+  calendarsByYear?: ReadonlyMap<number, CalendarData>,
 ): LocalDate {
   let result = date;
-
-  while (isDayOff(result, calendarData)) {
-    result = result.subtract({ days: 1 });
+  let calendar = calendarsByYear?.get(result.year) ?? calendarData;
+  while (isDayOff(result, calendar)) {
+    const previous = result.subtract({ days: 1 });
+    if (previous.year !== result.year && calendarsByYear) {
+      calendar =
+        calendarsByYear.get(previous.year) ??
+        generateFallbackCalendar(previous.year);
+    }
+    result = previous;
   }
 
   return result;
@@ -116,6 +123,7 @@ export function computeVacationDates(
   startDate: LocalDate,
   calendarDays: number,
   calendarData: CalendarData,
+  nextCalendar?: CalendarData,
 ): LocalDate[] {
   if (calendarDays < 1 || calendarDays > 28) {
     throw new Error("Количество дней отпуска должно быть от 1 до 28");
@@ -125,7 +133,17 @@ export function computeVacationDates(
   let current = startDate;
 
   while (result.length < calendarDays) {
-    if (!isOfficialHoliday(current, calendarData)) {
+    const calendar =
+      current.year === startDate.year
+        ? calendarData
+        : (nextCalendar ?? calendarData);
+    if (
+      current.year !== startDate.year &&
+      !calendar.has(localDateToCalendarKey(current))
+    ) {
+      throw new Error(`Календарь за ${current.year} год не загружен`);
+    }
+    if (!isOfficialHoliday(current, calendar)) {
       result.push(current);
     }
     current = current.add({ days: 1 });

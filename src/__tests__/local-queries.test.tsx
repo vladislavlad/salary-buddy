@@ -60,6 +60,7 @@ function setup(overrides: Partial<ExportImportRepositories> = {}) {
     salaryPaymentSettings: new InMemorySettingsRepository({
       ...DEFAULT_SALARY_PAYMENT_SETTINGS,
       advancePaymentDay: 22,
+      salaryPaymentDay: 7,
     }),
     sickLeaveSettings: new InMemorySettingsRepository({
       enableTopUp: true,
@@ -81,6 +82,8 @@ function setup(overrides: Partial<ExportImportRepositories> = {}) {
             value={{
               calendars,
               isLoading: false,
+              error: null,
+              retry: () => {},
               displayYears: [2026],
               fallbackYears: new Set(),
             }}
@@ -178,6 +181,7 @@ describe("Локальные асинхронные данные", () => {
       ).toBe("success");
     });
     expect(result.current.sickLeave.loading).toBe(true);
+    expect(result.current.sickLeave.ready).toBe(false);
 
     await act(async () => {
       finishLoading({ enableTopUp: true, topUpDaysLimitPerYear: 15 });
@@ -186,6 +190,22 @@ describe("Локальные асинхронные данные", () => {
     await waitFor(() => expect(result.current.sickLeave.loading).toBe(false));
     expect(result.current.sickLeave.settings.enableTopUp).toBe(true);
     expect(result.current.sickLeave.settings.topUpDaysLimitPerYear).toBe(15);
+  });
+
+  it("различает отказ чтения настроек больничных, загрузку и готовность", async () => {
+    const repository = new InMemorySettingsRepository<SickLeaveSettings>();
+    vi.spyOn(repository, "get").mockRejectedValueOnce(new Error("Нет настроек"));
+    const { result, queryClient } = setup({ sickLeaveSettings: repository });
+    await waitFor(() => expect(result.current.sickLeave).toMatchObject({
+      loading: false, ready: false, error: "Нет настроек",
+    }));
+    expect(result.current.salary.ready).toBe(true);
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: LOCAL_QUERY_KEY });
+    });
+    await waitFor(() => expect(result.current.sickLeave).toMatchObject({
+      loading: false, ready: true, error: null,
+    }));
   });
 
   it("загружает все локальные источники без интернета", async () => {
@@ -221,9 +241,7 @@ describe("Локальные асинхронные данные", () => {
     });
 
     await act(async () => {
-      await result.current.salary.setSalaries([
-        { ...salary, amount: 12_000_000 },
-      ]);
+      await result.current.salary.saveSalary({ ...salary, amount: 12_000_000 });
       await result.current.sickLeave.updateSettings({
         topUpDaysLimitPerYear: 15,
       });
@@ -372,6 +390,7 @@ describe("Локальные асинхронные данные", () => {
       topUpDaysLimitPerYear: 7,
     };
     exported.salaryPaymentSettings.advancePaymentDay = 18;
+    exported.salaryPaymentSettings.salaryPaymentDay = 3;
     const file = { text: async () => JSON.stringify(exported) } as File;
 
     await act(async () => {

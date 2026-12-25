@@ -1,8 +1,10 @@
+import type { SalaryPaymentSettingsContextValue } from "../model/SalaryPaymentSettingsContext";
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type { SalaryPaymentSettings } from "@/shared/types";
 import type { SalaryPaymentSettingsRepository } from "@/features/salary-payment-settings/repository/SalaryPaymentSettingsRepository";
@@ -16,24 +18,14 @@ export const SALARY_PAYMENT_SETTINGS_QUERY_KEY = [
 
 export function useSalaryPaymentSettingsService(
   repository: SalaryPaymentSettingsRepository,
-): {
-  paymentSettings: SalaryPaymentSettings;
-  loading: boolean;
-  updatePaymentSettings: (
-    updates: Partial<SalaryPaymentSettings>,
-  ) => Promise<void>;
-} {
+): SalaryPaymentSettingsContextValue {
   const queryClient = useQueryClient();
   const service = useMemo(
     () => new SalaryPaymentSettingsApplicationService(repository),
     [repository],
   );
 
-  const {
-    data: paymentSettings = DEFAULT_SALARY_PAYMENT_SETTINGS,
-    isFetching,
-    isError,
-  } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SALARY_PAYMENT_SETTINGS_QUERY_KEY,
     queryFn: () => service.getSettings(),
@@ -50,8 +42,8 @@ export function useSalaryPaymentSettingsService(
   );
 
   return {
-    paymentSettings,
-    loading: isFetching || isError,
+    paymentSettings: query.data ?? DEFAULT_SALARY_PAYMENT_SETTINGS,
+    ...localQueryState(query),
     updatePaymentSettings,
   };
 }

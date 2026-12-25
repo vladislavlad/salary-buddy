@@ -3,6 +3,7 @@ import type { Payment } from "@/shared/types";
 
 export interface PaymentsContextValue {
   payments: Payment[];
+  absenceError?: string | null;
   canEditFacts: boolean;
   setFact: (paymentId: string, factGross?: number) => Promise<void>;
 }

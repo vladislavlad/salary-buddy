@@ -1,3 +1,4 @@
+import type { LocalQueryState } from "@/shared/query/localQuery";
 import { createContext } from "react";
 import type {
   Bonus,
@@ -6,9 +7,8 @@ import type {
 } from "@/shared/types";
 import type { Result } from "@/shared/result";
 
-export interface BonusesContextValue {
+export interface BonusesContextValue extends LocalQueryState {
   bonuses: Bonus[];
-  loading: boolean;
   addBonus: (req: BonusCreateRequest) => Promise<Result<Bonus>>;
   updateBonus: (req: BonusUpdateRequest) => Promise<Result<Bonus>>;
   removeBonus: (bonusId: string) => Promise<void>;

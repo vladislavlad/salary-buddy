@@ -58,7 +58,13 @@ export function BonusForm({
         </div>
         <div className="space-y-2">
           <Label>Тип</Label>
-          <Select value={type} onValueChange={(v: BonusType) => setType(v)}>
+          <Select
+            value={type}
+            onValueChange={(v: BonusType) => {
+              if (v !== type) setAmount(0);
+              setType(v);
+            }}
+          >
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>

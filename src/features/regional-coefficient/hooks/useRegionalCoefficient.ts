@@ -1,8 +1,10 @@
+import type { RegionalCoefficientContextValue } from "../model/RegionalCoefficientContext";
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type {
   RegionalCoefficientChange,
@@ -18,32 +20,16 @@ export const REGIONAL_COEFFICIENTS_QUERY_KEY = [
   "regionalCoefficients",
 ] as const;
 
-export interface UseRegionalCoefficientResult {
-  coefficients: RegionalCoefficientChange[];
-  loading: boolean;
-  addCoefficient: (
-    req: RegionalCoefficientCreateRequest,
-  ) => Promise<Result<RegionalCoefficientChange>>;
-  updateCoefficient: (
-    req: RegionalCoefficientUpdateRequest,
-  ) => Promise<Result<RegionalCoefficientChange>>;
-  removeCoefficient: (coefficientId: string) => Promise<void>;
-}
-
 export function useRegionalCoefficientService(
   repository: Repository<RegionalCoefficientChange, string>,
-): UseRegionalCoefficientResult {
+): RegionalCoefficientContextValue {
   const queryClient = useQueryClient();
   const service = useMemo(
     () => new RegionalCoefficientApplicationService(repository),
     [repository],
   );
 
-  const {
-    data: coefficients = [],
-    isFetching,
-    isError,
-  } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: REGIONAL_COEFFICIENTS_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -88,8 +74,8 @@ export function useRegionalCoefficientService(
   );
 
   return {
-    coefficients,
-    loading: isFetching || isError,
+    coefficients: query.data ?? [],
+    ...localQueryState(query),
     addCoefficient,
     updateCoefficient,
     removeCoefficient,

@@ -32,7 +32,7 @@ export function calculatePeriodSurcharge(
   calendarData: CalendarData,
   sortedSurchargeChanges: readonly SurchargeChange[],
   sortedCoefficients?: readonly RegionalCoefficientChange[],
-): number {
+): { grossKop: number; rcKop: number } {
   const workdays = getWorkdaysInRange(
     year,
     month,
@@ -40,20 +40,20 @@ export function calculatePeriodSurcharge(
     endDay,
     calendarData,
   );
-  let surchargeKop = 0;
+  let grossNumerator = 0;
+  let rcNumerator = 0;
 
   for (const day of workdays) {
     if (absenceDaysSet.has(dateToKey(day))) continue;
 
-    let surchargeAmountKop = getSurchargeForDate(day, sortedSurchargeChanges);
-    if (sortedCoefficients && sortedCoefficients.length > 0) {
-      const pct = getCoefficientForDate(day, sortedCoefficients);
-      if (pct > 0) {
-        surchargeAmountKop = Math.round(surchargeAmountKop * (1 + pct / 100));
-      }
-    }
-    surchargeKop += divideRound(surchargeAmountKop, totalWorkdaysInMonth);
+    const amount = getSurchargeForDate(day, sortedSurchargeChanges);
+    const pct = getCoefficientForDate(day, sortedCoefficients ?? []);
+    grossNumerator += amount * (100 + pct);
+    rcNumerator += amount * pct;
   }
 
-  return surchargeKop;
+  return {
+    grossKop: divideRound(grossNumerator, 100 * totalWorkdaysInMonth),
+    rcKop: divideRound(rcNumerator, 100 * totalWorkdaysInMonth),
+  };
 }

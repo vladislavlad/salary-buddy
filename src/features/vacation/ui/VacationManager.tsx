@@ -1,4 +1,4 @@
-import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
+import { acceptResult, runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus, Info } from "lucide-react";
@@ -32,20 +32,10 @@ export function VacationManager() {
     type: VacationType;
   }) =>
     runWithErrorToast(async () => {
-      if (data.vacationId) {
-        await updateVacation({
-          vacationId: data.vacationId,
-          startDate: data.startDate,
-          calendarDays: data.calendarDays,
-          type: data.type,
-        });
-      } else {
-        await addVacation({
-          startDate: data.startDate,
-          calendarDays: data.calendarDays,
-          type: data.type,
-        });
-      }
+      const result = data.vacationId
+        ? await updateVacation({ ...data, vacationId: data.vacationId })
+        : await addVacation(data);
+      if (!acceptResult(result)) return;
       setEditingId(null);
       setAddingNew(false);
     });

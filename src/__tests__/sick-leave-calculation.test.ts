@@ -211,9 +211,9 @@ describe("sick-leave-calculation", () => {
       expect(getSickLeaveLimits(2028)).toEqual(getSickLeaveLimits(2027));
     });
 
-    it("2027: max – по базам 2026+2025, min – МРОТ 2026 (fallback)", () => {
+    it("2027: max – по базам 2026+2025, min – МРОТ 2027", () => {
       expect(getSickLeaveLimits(2027)).toEqual({
-        minAvgDailyEarningsKop: 89_073, // МРОТ 2027 не установлен → 2026
+        minAvgDailyEarningsKop: 95_129, // 28 935 × 24 / 730
         maxAvgDailyEarningsKop: 786_027, // (2 979 000 + 2 759 000) / 730
       });
     });

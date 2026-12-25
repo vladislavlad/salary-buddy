@@ -93,7 +93,50 @@ settingsUpdateContract<SalaryPaymentSettings>(
     salaryPaymentDay: 10,
     distribution: "by-worked-days",
   },
-  { advancePaymentDay: 22 },
-  { salaryPaymentDay: 5 },
+  { advancePaymentDay: 22, salaryPaymentDay: 7 },
+  { distribution: "fifty-fifty" },
   { advancePaymentDay: 0 },
 );
+
+describe("Согласованные даты аванса и зарплаты", () => {
+  it.each([
+    [16, 1],
+    [20, 5],
+    [25, 10],
+    [30, 15],
+  ])(
+    "сохраняет пару %i и %i одной записью",
+    async (advancePaymentDay, salaryPaymentDay) => {
+      const repository =
+        new InMemorySettingsRepository<SalaryPaymentSettings>();
+      const service = new SalaryPaymentSettingsApplicationService(repository);
+      const save = vi.spyOn(repository, "save");
+      await service.updateSettings({ advancePaymentDay, salaryPaymentDay });
+      expect(save).toHaveBeenCalledOnce();
+      expect(repository.saved).toMatchObject({
+        advancePaymentDay,
+        salaryPaymentDay,
+      });
+    },
+  );
+
+  it.each([
+    [15, 1],
+    [31, 15],
+    [20, 16],
+    [28, 1],
+    [18, 14],
+    [25.5, 10.5],
+  ])(
+    "отклоняет %i и %i до записи",
+    async (advancePaymentDay, salaryPaymentDay) => {
+      const repository =
+        new InMemorySettingsRepository<SalaryPaymentSettings>();
+      const service = new SalaryPaymentSettingsApplicationService(repository);
+      await expect(
+        service.updateSettings({ advancePaymentDay, salaryPaymentDay }),
+      ).rejects.toThrow();
+      expect(repository.saved).toBeNull();
+    },
+  );
+});

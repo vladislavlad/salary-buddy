@@ -1,8 +1,10 @@
+import type { SurchargeContextValue } from "../model/SurchargeContext";
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOCAL_QUERY_KEY,
   LOCAL_QUERY_OPTIONS,
+  localQueryState,
 } from "@/shared/query/localQuery";
 import type {
   SurchargeChange,
@@ -15,32 +17,16 @@ import type { Repository } from "@/shared/repository/Repository";
 
 export const SURCHARGES_QUERY_KEY = [...LOCAL_QUERY_KEY, "surcharges"] as const;
 
-export interface UseSurchargeResult {
-  surcharges: SurchargeChange[];
-  loading: boolean;
-  addSurcharge: (
-    req: SurchargeCreateRequest,
-  ) => Promise<Result<SurchargeChange>>;
-  updateSurcharge: (
-    req: SurchargeUpdateRequest,
-  ) => Promise<Result<SurchargeChange>>;
-  removeSurcharge: (surchargeId: string) => Promise<void>;
-}
-
 export function useSurchargeService(
   repository: Repository<SurchargeChange, string>,
-): UseSurchargeResult {
+): SurchargeContextValue {
   const queryClient = useQueryClient();
   const service = useMemo(
     () => new SurchargeApplicationService(repository),
     [repository],
   );
 
-  const {
-    data: surcharges = [],
-    isFetching,
-    isError,
-  } = useQuery({
+  const query = useQuery({
     ...LOCAL_QUERY_OPTIONS,
     queryKey: SURCHARGES_QUERY_KEY,
     queryFn: () => service.findAll(),
@@ -78,8 +64,8 @@ export function useSurchargeService(
   );
 
   return {
-    surcharges,
-    loading: isFetching || isError,
+    surcharges: query.data ?? [],
+    ...localQueryState(query),
     addSurcharge,
     updateSurcharge,
     removeSurcharge,

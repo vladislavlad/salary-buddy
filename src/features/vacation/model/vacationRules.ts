@@ -13,7 +13,11 @@ import type { Result } from "@/shared/result";
 import { nextSequenceId } from "@/shared/lib/ids";
 
 function generateVacationId(vacations: Vacation[], year: number): string {
-  return nextSequenceId("vac:", year, vacations.map((v) => v.id));
+  return nextSequenceId(
+    "vac:",
+    year,
+    vacations.map((v) => v.id),
+  );
 }
 
 function getCalendar(
@@ -28,7 +32,7 @@ function getCalendar(
 }
 
 function validateCalendarDays(calendarDays: number): Result<null> {
-  if (calendarDays < 1 || calendarDays > 28) {
+  if (!Number.isInteger(calendarDays) || calendarDays < 1 || calendarDays > 28) {
     return { ok: false, error: "Количество дней должно быть от 1 до 28" };
   }
   return { ok: true, value: null };
@@ -48,6 +52,7 @@ function computeDates(
   startDate: LocalDate,
   calendarDays: number,
   calendar: CalendarData,
+  nextCalendar?: CalendarData,
 ): Result<LocalDate[]> {
   const daysValidation = validateCalendarDays(calendarDays);
   if (!daysValidation.ok) return daysValidation;
@@ -55,11 +60,38 @@ function computeDates(
   try {
     return {
       ok: true,
-      value: computeVacationDates(startDate, calendarDays, calendar),
+      value: computeVacationDates(
+        startDate,
+        calendarDays,
+        calendar,
+        nextCalendar,
+      ),
     };
-  } catch {
-    return { ok: false, error: "Не удалось вычислить даты отпуска" };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Не удалось вычислить даты отпуска",
+    };
   }
+}
+
+// Сохранённые даты переходящего отпуска могли быть рассчитаны без календаря января.
+export function withCalendarDates(
+  vacation: Vacation,
+  calendars: ReadonlyMap<number, CalendarData>,
+): Vacation {
+  const { startDate, calendarDays } = vacation;
+  if (startDate.dayOfYear + calendarDays - 1 <= startDate.daysInYear) {
+    return vacation;
+  }
+  const calendar = calendars.get(startDate.year);
+  const next = calendars.get(startDate.year + 1);
+  if (!calendar || !next) return vacation;
+  const dates = computeDates(startDate, calendarDays, calendar, next);
+  return dates.ok ? { ...vacation, dates: dates.value } : vacation;
 }
 
 export function createVacation(
@@ -76,7 +108,12 @@ export function createVacation(
   const startValidation = validateStartDate(req.startDate, calendar.value);
   if (!startValidation.ok) return startValidation;
 
-  const dates = computeDates(req.startDate, req.calendarDays, calendar.value);
+  const dates = computeDates(
+    req.startDate,
+    req.calendarDays,
+    calendar.value,
+    calendars.get(req.startDate.year + 1),
+  );
   if (!dates.ok) return dates;
 
   return {
@@ -111,7 +148,12 @@ export function updateVacation(
     if (!startValidation.ok) return startValidation;
   }
 
-  const dates = computeDates(startDate, calendarDays, calendar.value);
+  const dates = computeDates(
+    startDate,
+    calendarDays,
+    calendar.value,
+    calendars.get(startDate.year + 1),
+  );
   if (!dates.ok) return dates;
 
   return {

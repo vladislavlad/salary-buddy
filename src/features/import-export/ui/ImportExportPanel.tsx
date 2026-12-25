@@ -1,3 +1,4 @@
+import { RepositoryRestoreError } from "@/shared/repository/replaceRepositoryData";
 import { type ChangeEvent, useRef, useState } from "react";
 import { Download, Upload, Trash2 } from "lucide-react";
 
@@ -51,12 +52,14 @@ export function ImportExportPanel() {
       await clearData();
       // Перезагрузка сбрасывает кэш и расчётные выплаты после очистки.
       window.location.reload();
-    } catch {
+    } catch (error) {
       setClearing(false);
       setConfirmClearOpen(false);
       toast({
         variant: "destructive",
-        description: "Ошибка при очистке данных",
+        description: error instanceof RepositoryRestoreError
+          ? error.message
+          : "Ошибка при очистке данных",
       });
     }
   };

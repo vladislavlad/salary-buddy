@@ -1,4 +1,4 @@
-import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
+import { acceptResult, runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus } from "lucide-react";
@@ -7,7 +7,6 @@ import type {
   RegionalCoefficientChange,
   RegionalCoefficientUpdateRequest,
 } from "@/shared/types";
-import { toast } from "@/shared/ui/use-toast";
 import { useRegionalCoefficientProvider } from "@/features/regional-coefficient/hooks/useRegionalCoefficientProvider";
 import { RegionalCoefficientForm } from "./RegionalCoefficientForm";
 import { RegionalCoefficientCard } from "./RegionalCoefficientCard";
@@ -38,10 +37,7 @@ export function RegionalCoefficientManager() {
             percent: data.percent,
           });
 
-      if (!result.ok) {
-        toast({ variant: "destructive", description: result.error });
-        return;
-      }
+      if (!acceptResult(result)) return;
 
       setEditingId(null);
       setAddingNew(false);

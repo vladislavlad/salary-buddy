@@ -1,12 +1,11 @@
+import type { LocalQueryState } from "@/shared/query/localQuery";
 import { createContext } from "react";
 import type { SickLeave, SickLeaveCreateRequest, SickLeaveUpdateRequest, SickLeaveSettings } from "@/shared/types/sick-leave";
 import type { Result } from "@/shared/result";
 
-export interface SickLeavesContextValue {
+export interface SickLeavesContextValue extends LocalQueryState {
   sickLeaves: SickLeave[];
   settings: SickLeaveSettings;
-  loading: boolean;
-  error: string | null;
   reload: () => Promise<void>;
   addSickLeave: (req: SickLeaveCreateRequest) => Promise<Result<SickLeave>>;
   updateSickLeave: (req: SickLeaveUpdateRequest) => Promise<Result<SickLeave>>;

@@ -1,4 +1,4 @@
-import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
+import { acceptResult, runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { useState, useEffect } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Plus, Info } from "lucide-react";
@@ -73,22 +73,10 @@ export function SickLeaveManager() {
     experience: SickLeaveExperience;
   }) =>
     runWithErrorToast(async () => {
-      if (data.sickLeaveId) {
-        await updateSickLeave({
-          sickLeaveId: data.sickLeaveId,
-          startDate: data.startDate,
-          calendarDays: data.calendarDays,
-          reason: data.reason,
-          experience: data.experience,
-        });
-      } else {
-        await addSickLeave({
-          startDate: data.startDate,
-          calendarDays: data.calendarDays,
-          reason: data.reason,
-          experience: data.experience,
-        });
-      }
+      const result = data.sickLeaveId
+        ? await updateSickLeave({ ...data, sickLeaveId: data.sickLeaveId })
+        : await addSickLeave(data);
+      if (!acceptResult(result)) return;
       setEditingId(null);
       setAddingNew(false);
     });

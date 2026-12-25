@@ -1,3 +1,4 @@
+import type { LocalQueryState } from "@/shared/query/localQuery";
 import { createContext } from "react";
 import type {
   Vacation,
@@ -6,10 +7,8 @@ import type {
 } from "@/shared/types";
 import type { Result } from "@/shared/result";
 
-export interface VacationsContextValue {
+export interface VacationsContextValue extends LocalQueryState {
   vacations: Vacation[];
-  loading: boolean;
-  error: string | null;
   reload: () => Promise<void>;
   addVacation: (req: VacationCreateRequest) => Promise<Result<Vacation>>;
   updateVacation: (req: VacationUpdateRequest) => Promise<Result<Vacation>>;

@@ -1,3 +1,4 @@
+import type { LocalQueryState } from "@/shared/query/localQuery";
 import { createContext } from "react";
 import type {
   SurchargeChange,
@@ -6,9 +7,8 @@ import type {
 } from "@/shared/types";
 import type { Result } from "@/shared/result";
 
-export interface SurchargeContextValue {
+export interface SurchargeContextValue extends LocalQueryState {
   surcharges: SurchargeChange[];
-  loading: boolean;
   addSurcharge: (
     req: SurchargeCreateRequest,
   ) => Promise<Result<SurchargeChange>>;

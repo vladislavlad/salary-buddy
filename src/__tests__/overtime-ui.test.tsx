@@ -74,12 +74,23 @@ it("показывает оплату за выходной по ×2 после 
   });
   await waitFor(() => expect(add).toHaveProperty("disabled", false));
   fireEvent.click(add);
+  expect(screen.getByRole("spinbutton", { name: "Часы" })).toHaveProperty(
+    "value",
+    "2",
+  );
   fireEvent.click(screen.getByRole("button", { name: "17 апреля 2026" }));
   fireEvent.click(screen.getByRole("button", { name: "18" }));
-  expect(screen.getByText("Выходной или праздник")).toBeTruthy();
+  expect(screen.getByText("Выходной или праздник · от ×2")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Ставка" }).textContent).toBe(
-    "×2",
+    "По ТК РФ",
   );
+  const hours = screen.getByRole<HTMLInputElement>("spinbutton", {
+    name: "Часы",
+  });
+  expect(hours.step).toBe("0.5");
+  hours.stepUp();
+  expect(hours.valueAsNumber).toBe(8.5);
+  hours.stepDown();
   expect(screen.getByRole("spinbutton", { name: "Часы" })).toHaveProperty(
     "value",
     "8",
@@ -87,6 +98,24 @@ it("показывает оплату за выходной по ×2 после 
   fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
 
   expect(await screen.findByText("8 ч ×2")).toBeTruthy();
-  expect(await screen.findByText(/^24 апреля 2026 ·/)).toBeTruthy();
+  expect(await screen.findByText(/^8 мая 2026 ·/)).toBeTruthy();
   expect(screen.getByText(/20\s000\s₽/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Изменить переработку/ }));
+  const edit = screen.getByRole<HTMLInputElement>("spinbutton", {
+    name: "Часы",
+  });
+  expect(edit.step).toBe("0.5");
+  fireEvent.change(edit, { target: { value: "8.5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByText("8,5 ч ×2")).toBeTruthy();
+  expect(await screen.findByText(/21\s250\s₽/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Изменить переработку/ }));
+  fireEvent.click(screen.getByRole("button", { name: "18 апреля 2026" }));
+  fireEvent.click(screen.getByRole("button", { name: "17" }));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Часы" }), {
+    target: { value: "2.5" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByText("2 ч ×1,5 + 0,5 ч ×2")).toBeTruthy();
+  expect(await screen.findByText(/5\s000\s₽/)).toBeTruthy();
 });

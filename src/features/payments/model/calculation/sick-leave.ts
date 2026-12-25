@@ -9,8 +9,9 @@ import { localDate as ld } from "@/shared/types/local-date";
 import { findPreviousWorkday, isDayOff } from "@/features/calendar/model/calendar";
 import { localDateToCalendarKey } from "@/shared/lib/utils";
 import type { RawEvent, MonthPaymentDates } from "./types";
-import type { IncomeRecord } from "./vacation";
+import type { IncomeRecord } from "./income";
 import { getCoefficientForDate } from "./regionalCoefficient";
+import { effectiveRcGross } from "./rcTax";
 import { getSickLeaveLimits } from "./sickLeaveLimits";
 import { getWorkInjuryMonthlyCapKop } from "@/shared/lib/yearSettings";
 
@@ -80,7 +81,7 @@ function getRcForCalcPeriod(
   for (const r of records) {
     const y = r.accrualDate.year;
     if (y >= fromYear && y < toYear) {
-      total += r.rcKop ?? 0;
+      total += effectiveRcGross(r.factKop ?? r.grossKop, r.grossKop, r.rcKop ?? 0);
     }
   }
   return total;
@@ -144,11 +145,12 @@ export function calculateSickLeavePayments(
   settings: SickLeaveSettings,
   calendarsByYear: Map<number, CalendarData>,
   incomeRecords: IncomeRecord[],
-  currentSalaryKop: number,
+  salary: number | ((date: LocalDate) => number),
   paymentDatesByMonth: Map<string, MonthPaymentDates> = new Map(),
   sortedCoefficients?: readonly RegionalCoefficientChange[],
 ): RawEvent[] {
   if (sickLeaves.length === 0) return [];
+  const salaryOn = typeof salary === "number" ? () => salary : salary;
 
   const events: RawEvent[] = [];
 
@@ -207,7 +209,7 @@ export function calculateSickLeavePayments(
     const { avgDailyEarningsKop, rcShare } = calculateAvgDailyEarnings(
       sl,
       incomeRecords,
-      currentSalaryKop,
+      salaryOn(sl.startDate),
       sortedCoefficients,
     );
 
@@ -231,7 +233,7 @@ export function calculateSickLeavePayments(
       if (!calendarData) continue;
 
       const endDate = datesInChunk[datesInChunk.length - 1]!;
-      const paymentDate = findPreviousWorkday(endDate, calendarData);
+      const paymentDate = findPreviousWorkday(endDate, calendarData, calendarsByYear);
 
       // Работодатель: пособие за дни 1-3 (только illness). Платится вместе с
       // авансом/зарплатой → разносим по половинам месяца (1-15 → аванс, 16+ → зарплата).
@@ -335,6 +337,7 @@ export function calculateSickLeavePayments(
             const dayPct = sortedCoefficients
               ? getCoefficientForDate(dayDate, sortedCoefficients)
               : 0;
+            const currentSalaryKop = salaryOn(dayDate);
             const effectiveSalaryKop =
               dayPct > 0
                 ? Math.round(currentSalaryKop * (1 + dayPct / 100))
@@ -350,7 +353,10 @@ export function calculateSickLeavePayments(
             const topUpPerDay = Math.max(0, dailySalaryKop - dailyBenefitKop);
             // Часть РК доплаты = часть РК дневного оклада за вычетом части РК пособия.
             const benefitRcKop = Math.round(dailyBenefitKop * rcShare);
-            const topUpRcPerDay = Math.max(0, dailySalaryRcKop - benefitRcKop);
+            const topUpRcPerDay = Math.min(
+              topUpPerDay,
+              Math.max(0, dailySalaryRcKop - benefitRcKop),
+            );
             const half = monthHalf(dayDate);
             topUpByHalf.set(half, (topUpByHalf.get(half) ?? 0) + topUpPerDay);
             topUpRcByHalf.set(

@@ -55,9 +55,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                   repository={regionalCoefficientRepository}
                 >
                   <BonusesProvider repository={bonusRepository}>
-                    <VacationsProvider repository={vacationRepository}>
+                    <VacationsProvider
+                      repository={vacationRepository}
+                      sickLeaveRepository={sickLeaveRepository}
+                    >
                       <SickLeavesProvider
                         repository={sickLeaveRepository}
+                        vacationRepository={vacationRepository}
                         settingsRepository={sickLeaveSettingsRepository}
                       >
                         <OvertimeProvider repository={overtimeRepository}>

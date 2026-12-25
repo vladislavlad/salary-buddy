@@ -21,6 +21,7 @@ async function setup() {
     salaryPaymentSettings: {
       ...before.salaryPaymentSettings,
       advancePaymentDay: 18,
+      salaryPaymentDay: 3,
     },
   };
   return {
@@ -37,6 +38,16 @@ describe("Согласованность импорта и очистки", () =
     await expect(
       importFromFile({ text: async () => "{}" } as File, repos),
     ).rejects.toThrow("Формат");
+    expect(write).not.toHaveBeenCalled();
+    expect(await collectExportData(repos)).toEqual(before);
+  });
+
+  it("без настроек выплат отклоняет даже полный набор остальных разделов", async () => {
+    const { repos, before } = await setup();
+    const input = { ...before, salaryPaymentSettings: undefined };
+    const write = vi.spyOn(repos.salary, "saveAll");
+    await expect(importFromFile(new File([JSON.stringify(input)], "missing.json"), repos))
+      .rejects.toThrow("Формат");
     expect(write).not.toHaveBeenCalled();
     expect(await collectExportData(repos)).toEqual(before);
   });
@@ -132,7 +143,10 @@ describe("Согласованность импорта и очистки", () =
     const settingsService = new SalaryPaymentSettingsApplicationService(
       repos.salaryPaymentSettings,
     );
-    const updating = settingsService.updateSettings({ salaryPaymentDay: 12 });
+    const updating = settingsService.updateSettings({
+      advancePaymentDay: 27,
+      salaryPaymentDay: 12,
+    });
     await Promise.resolve();
     expect(exported).toBe(false);
     release();
@@ -158,4 +172,82 @@ describe("Согласованность импорта и очистки", () =
     ]);
     expect(order).toEqual([1, 2]);
   });
+});
+
+const vacation = {
+  id: "v",
+  startDate: "2026-03-07",
+  calendarDays: 2,
+  dates: ["2026-03-07", "2026-03-09"],
+  type: "paid",
+};
+const sick = {
+  id: "s",
+  startDate: "2026-03-09",
+  calendarDays: 2,
+  dates: ["2026-03-09", "2026-03-10"],
+  reason: "illness",
+  experience: "8plus",
+};
+const salary = {
+  id: "salary",
+  effectiveDate: "2026-01-01",
+  amount: 20_000_000,
+};
+
+it.each([
+  [
+    "неравномерный график",
+    { salaryPaymentSettings: { advancePaymentDay: 26, salaryPaymentDay: 3 } },
+  ],
+  [
+    "аванс в первой половине",
+    { salaryPaymentSettings: { advancePaymentDay: 15, salaryPaymentDay: 5 } },
+  ],
+  [
+    "зарплата после 15-го",
+    { salaryPaymentSettings: { advancePaymentDay: 25, salaryPaymentDay: 16 } },
+  ],
+  ["нулевой оклад", { salaries: [{ ...salary, amount: 0 }] }],
+  ["доля копейки", { salaries: [{ ...salary, amount: 0.5 }] }],
+  [
+    "дробный день аванса",
+    { salaryPaymentSettings: { advancePaymentDay: 12.7 } },
+  ],
+  [
+    "дробный день зарплаты",
+    { salaryPaymentSettings: { salaryPaymentDay: 5.5 } },
+  ],
+  ["повтор ID", { salaries: [salary, salary] }],
+  [
+    "пустой отпуск",
+    { vacations: [{ ...vacation, calendarDays: 7, dates: [] }] },
+  ],
+  [
+    "праздник в отпуске",
+    { vacations: [{ ...vacation, dates: ["2026-03-07", "2026-03-08"] }] },
+  ],
+  [
+    "пропуск дня болезни",
+    { sickLeaves: [{ ...sick, dates: ["2026-03-09", "2026-03-11"] }] },
+  ],
+  ["два отпуска", { vacations: [vacation, { ...vacation, id: "v2" }] }],
+  ["два больничных", { sickLeaves: [sick, { ...sick, id: "s2" }] }],
+  ["болезнь в отпуске", { vacations: [vacation], sickLeaves: [sick] }],
+] as const)("импорт до замены всех разделов отклоняет %s", async (_, patch) => {
+  const { repos, before } = await setup();
+  const snapshot = vi.spyOn(repos.salaryPaymentSettings, "get");
+  const data = {
+    ...before,
+    ...patch,
+    salaryPaymentSettings: {
+      ...before.salaryPaymentSettings,
+      ...("salaryPaymentSettings" in patch ? patch.salaryPaymentSettings : {}),
+    },
+  };
+  await expect(
+    importFromFile(new File([JSON.stringify(data)], "bad.json"), repos),
+  ).rejects.toThrow();
+  expect(snapshot).not.toHaveBeenCalled();
+  expect(await collectExportData(repos)).toEqual(before);
 });

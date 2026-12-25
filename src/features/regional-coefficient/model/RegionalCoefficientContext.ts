@@ -1,3 +1,4 @@
+import type { LocalQueryState } from "@/shared/query/localQuery";
 import { createContext } from "react";
 import type {
   RegionalCoefficientChange,
@@ -6,9 +7,8 @@ import type {
 } from "@/shared/types";
 import type { Result } from "@/shared/result";
 
-export interface RegionalCoefficientContextValue {
+export interface RegionalCoefficientContextValue extends LocalQueryState {
   coefficients: RegionalCoefficientChange[];
-  loading: boolean;
   addCoefficient: (
     req: RegionalCoefficientCreateRequest,
   ) => Promise<Result<RegionalCoefficientChange>>;
