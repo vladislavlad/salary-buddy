@@ -1,3 +1,4 @@
+import { indexFacts } from "@/features/payments/model/calculation/paymentId";
 import { expect, it } from "vitest";
 import { prepareIncome } from "@/features/payments/model/calculation/income";
 import {
@@ -26,8 +27,10 @@ it.each([
 ] as const)(
   "в доходе учитывает месяц начисления, факт %s и долю РК",
   (fact, total, rc) => {
-    const facts = new Map([["other", 777]]);
-    if (fact !== undefined) facts.set(event.sourceId, fact);
+    const facts = indexFacts([
+      { ...event, type: "bonus", fact: 777 },
+      { ...event, fact },
+    ]);
     const records = prepareIncome([event], facts);
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({

@@ -3,6 +3,7 @@ import { absenceConflict } from "@/shared/lib/absenceConflict";
 import { MIN_DISPLAY_YEAR, MAX_DISPLAY_YEAR } from "@/shared/lib/yearSettings";
 import type { CalculateAllInput } from "./types";
 import { buildSalaryEvents, addBonusEvents } from "./salaryEvents";
+import { indexFacts } from "./paymentId";
 import { buildOvertimeEvents } from "./overtime";
 import { stabilizeVacations, calculateSickLeavePhase } from "./absenceEvents";
 import { buildPaymentsWithNdfl } from "./paymentsWithNdfl";
@@ -92,12 +93,7 @@ export function calculateAll(input: CalculateAllInput): Payment[] {
   );
 
   // Карта фактов из существующих платежей – учитывается в доходе для отпускных и НДФЛ
-  const factBySource = new Map<string, number>();
-  for (const p of existingPayments) {
-    if (p.fact !== undefined) {
-      factBySource.set(p.sourceId, p.fact);
-    }
-  }
+  const factBySource = indexFacts(existingPayments);
 
   const eventsWithVacations = stabilizeVacations({
     events,

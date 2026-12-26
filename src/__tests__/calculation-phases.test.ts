@@ -1,3 +1,4 @@
+import { indexFacts } from "@/features/payments/model/calculation/paymentId";
 import { describe, it, expect } from "vitest";
 import {
   buildSalaryEvents,
@@ -268,8 +269,7 @@ describe("buildPaymentsWithNdfl", () => {
       },
     ];
 
-    const factBySource = new Map<string, number>();
-    factBySource.set("sal:2025:01:a", 4_000_000);
+    const factBySource = indexFacts([{ ...events[0]!, fact: 4_000_000 }]);
 
     const payments = buildPaymentsWithNdfl({
       events,
@@ -283,7 +283,7 @@ describe("buildPaymentsWithNdfl", () => {
     const payment = payments[0]!;
     // gross остаётся расчётным, но net рассчитан по факту
     expect(payment.gross).toBe(5_000_000);
-    // effectiveGrossKop = factBySource.get(sourceId) = 4_000_000
+    // Фактическая сумма вместо плана — 4 000 000 копеек.
     const expectedNdfl = Math.floor(4_000_000 * 13 / 100);
     expect(payment.ndfl).toBe(expectedNdfl);
     expect(payment.net).toBe(4_000_000 - expectedNdfl);

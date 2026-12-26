@@ -1,3 +1,4 @@
+import type { PaymentSourceKey } from "./paymentId";
 import type { Overtime } from "@/features/overtime/model/overtime";
 import type {
   SalaryCalculationSettings,
@@ -31,7 +32,7 @@ export interface BuildSalaryParams {
 export interface StabilizeVacationsParams {
   events: RawEvent[];
   vacations: Vacation[];
-  factBySource: Map<string, number>;
+  factBySource: ReadonlyMap<PaymentSourceKey, number>;
   calendarsByYear: Map<number, CalendarData>;
   minYear: number;
   maxYear: number;
@@ -46,13 +47,13 @@ export interface SickLeavePhaseParams {
   sortedChanges: readonly SalaryChange[];
   sortedRegionalCoefficientChanges?: readonly RegionalCoefficientChange[];
   paymentDatesByMonth: Map<string, MonthPaymentDates>;
-  factBySource: Map<string, number>;
+  factBySource: ReadonlyMap<PaymentSourceKey, number>;
 }
 
 /** Параметры фазы применения НДФЛ и сборки платежей. */
 export interface NdflPhaseParams {
   events: RawEvent[];
-  factBySource: Map<string, number>;
+  factBySource: ReadonlyMap<PaymentSourceKey, number>;
   existingPayments: Payment[];
   recalcFrom: LocalDate | undefined;
   minYear: number;

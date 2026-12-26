@@ -43,7 +43,7 @@ it("показывает статус загрузки и блокирует и�
   const payment = makePayment();
   const setFact = vi.fn().mockResolvedValue(undefined);
   const panel = (canEditFacts: boolean) => (
-    <PaymentsContext.Provider value={{ payments: [payment], canEditFacts, setFact }}>
+    <PaymentsContext.Provider value={{ payments: [payment], previewDate: vi.fn(), canEditFacts, setFact }}>
       <PaymentDetailsPanel payments={[payment]} anchorRef={null} onClose={() => {}} />
     </PaymentsContext.Provider>
   );
@@ -305,7 +305,7 @@ it("отклоняет искажённые суммы и принимает р�
   const payment = makePayment({ type: "surcharge" });
   const setFact = vi.fn();
   render(
-    <PaymentsContext.Provider value={{ payments: [payment], canEditFacts: true, setFact }}>
+    <PaymentsContext.Provider value={{ payments: [payment], previewDate: vi.fn(), canEditFacts: true, setFact }}>
       <PaymentDetailsPanel payments={[payment]} anchorRef={null} onClose={() => {}} />
     </PaymentsContext.Provider>,
   );
@@ -329,10 +329,203 @@ it("отклоняет искажённые суммы и принимает р�
 it("DatePicker и заголовок выплаты сохраняют первое марта в локальной зоне", () => {
   const payment = makePayment({ date: localDate(2026, 3, 1) });
   render(
-    <PaymentsContext.Provider value={{ payments: [payment], canEditFacts: true, setFact: vi.fn() }}>
+    <PaymentsContext.Provider
+      value={{
+        payments: [payment],
+        previewDate: vi.fn(),
+        canEditFacts: true,
+        setFact: vi.fn(),
+      }}
+    >
       <DatePicker value={payment.date} onChange={vi.fn()} />
-      <PaymentDetailsPanel payments={[payment]} anchorRef={null} onClose={vi.fn()} />
+      <PaymentDetailsPanel
+        payments={[payment]}
+        anchorRef={null}
+        onClose={vi.fn()}
+      />
     </PaymentsContext.Provider>,
   );
   expect(screen.getAllByText(/1 марта 2026/)).toHaveLength(2);
+});
+
+it("сворачивает три соседние выплаты, не меняет их суммы и раскрывает после отмены или записи", async () => {
+  const payments = (["salary", "bonus", "overtime", "surcharge"] as const).map(
+    (type, index) =>
+      makePayment({
+        id: String(index),
+        sourceId: type,
+        type,
+        fact: 100_000,
+        net: (index + 1) * 10_000,
+      }),
+  );
+  const setFact = vi.fn();
+  render(
+    <PaymentsContext.Provider
+      value={{ payments, previewDate: vi.fn(), canEditFacts: true, setFact }}
+    >
+      <PaymentDetailsPanel
+        payments={payments}
+        anchorRef={null}
+        onClose={vi.fn()}
+      />
+    </PaymentsContext.Provider>,
+  );
+  const edit = () =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Изменить" })[2]!);
+  expect(screen.getAllByText("План:")).toHaveLength(4);
+  edit();
+  expect(screen.getAllByText("План:")).toHaveLength(1);
+  expect(screen.getAllByText("Факт:")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Отменить факт" })).toBeNull();
+  for (const label of ["Зарплата", "Премия", "Доплата"]) {
+    expect(screen.getByTitle(label).parentElement?.textContent).toMatch(
+      /На руки.*₽/,
+    );
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+  expect(setFact).not.toHaveBeenCalled();
+  expect(screen.getAllByText("План:")).toHaveLength(4);
+  edit();
+  fireEvent.change(screen.getByLabelText("Сумма на руки, ₽"), {
+    target: { value: "145,23" },
+  });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Подтвердить" })),
+  );
+  expect(setFact).toHaveBeenCalledTimes(1);
+  expect(setFact).toHaveBeenCalledWith("2", expect.any(Number));
+  expect(screen.getAllByRole("button", { name: "Изменить" })).toHaveLength(4);
+});
+
+it("переносит переработку без факта и оставляет редактор открытым при ошибке записи", async () => {
+  const payment = makePayment({ sourceId: "ot:1", type: "overtime" });
+  const setFact = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Нет места"))
+    .mockResolvedValue(undefined);
+  const close = vi.fn();
+  render(
+    <PaymentsContext.Provider
+      value={{
+        payments: [payment],
+        canEditFacts: true,
+        setFact,
+        previewDate: (p, date) => ({ ...p, date }),
+      }}
+    >
+      <PaymentDetailsPanel
+        payments={[payment]}
+        anchorRef={null}
+        onClose={close}
+        overtime={[
+          { id: "ot:1", date: localDate(2025, 6, 4), hours: 2, multiplier: 1 },
+        ]}
+      />
+    </PaymentsContext.Provider>,
+  );
+  expect(screen.getByText("Переработка за 04.06.2025")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+  const date = screen.getByLabelText("Дата выплаты");
+  expect(date).toHaveProperty("value", "2025-06-27");
+  for (const bad of ["", "2019-12-30", "2028-01-01"]) {
+    fireEvent.change(date, { target: { value: bad } });
+    expect(date.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("button", { name: "Сохранить" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  }
+  fireEvent.change(date, { target: { value: "2025-06-20" } });
+  const save = screen.getByRole("button", { name: "Сохранить" });
+  expect(save).toHaveProperty("disabled", false);
+  await act(async () => fireEvent.click(save));
+  expect(close).not.toHaveBeenCalled();
+  expect(date).toHaveProperty("value", "2025-06-20");
+  expect(setFact).toHaveBeenCalledWith(
+    payment.id,
+    undefined,
+    localDate(2025, 6, 20),
+  );
+  await act(async () => fireEvent.click(save));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("возврат к плану без изменения суммы сохраняет точный gross даже при смене ставки", async () => {
+  const payment = makePayment({
+    fact: 100001,
+    net: 87001,
+    scheduledDate: localDate(2026, 1, 12),
+  });
+  const setFact = vi.fn();
+  render(
+    <PaymentsContext.Provider
+      value={{
+        payments: [payment],
+        canEditFacts: true,
+        setFact,
+        previewDate: (p, date) => ({ ...p, date, net: 85001, ndfl: 15000 }),
+      }}
+    >
+      <PaymentDetailsPanel
+        payments={[payment]}
+        anchorRef={null}
+        onClose={vi.fn()}
+      />
+    </PaymentsContext.Provider>,
+  );
+  expect(screen.getByText("Дата по плану")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Вернуть дату по плану" }),
+  );
+  expect(screen.getByLabelText("Дата выплаты")).toHaveProperty(
+    "value",
+    "2026-01-12",
+  );
+  expect(screen.getByLabelText("Сумма на руки, ₽")).toHaveProperty(
+    "value",
+    "850.01",
+  );
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" })),
+  );
+  expect(setFact).toHaveBeenCalledWith(
+    payment.id,
+    payment.fact,
+    payment.scheduledDate,
+  );
+});
+
+it("для суммы на новой дате использует превью новой налоговой базы и исходный ID при записи", async () => {
+  const payment = makePayment({
+    net: 87000,
+    ndfl: 13000,
+    yearToDateGross: 100000,
+  });
+  const setFact = vi.fn();
+  const { result } = renderHook(() =>
+    useFactEditor([payment], setFact, (p, date) => ({
+      ...p,
+      id: "new",
+      date,
+      yearToDateGross: 300_100_000,
+      net: 85_000,
+      ndfl: 15_000,
+    })),
+  );
+  act(() => {
+    result.current.startEdit(payment);
+    result.current.setEditDate("2025-12-15");
+    result.current.setEditValue("850");
+  });
+  expect(result.current.editPreviewGrossKop).toBe(100000);
+  await act(async () => {
+    await result.current.confirmFact();
+  });
+  expect(setFact).toHaveBeenCalledWith(
+    payment.id,
+    100000,
+    localDate(2025, 12, 15),
+  );
 });

@@ -1,3 +1,4 @@
+import { PAYMENT_FACT_ERROR } from "@/shared/types/payment";
 import { PAYMENT_DAYS_ERROR, validPaymentDays } from "@/shared/types/salary";
 import { generateFallbackCalendar } from "@/features/calendar/model/calendar-fallback";
 import { createVacation } from "@/features/vacation/model/vacationRules";
@@ -10,7 +11,10 @@ import {
   replaceRepositoryData,
   type RepositoryReplacement,
 } from "@/shared/repository/replaceRepositoryData";
-import type { Overtime } from "@/features/overtime/model/overtime";
+import {
+  overtimeDayError,
+  type Overtime,
+} from "@/features/overtime/model/overtime";
 import { DEFAULT_SALARY_PAYMENT_SETTINGS } from "@/features/salary-payment-settings/model/defaultSalaryPaymentSettings";
 import type { SalaryPaymentSettingsRepository } from "@/features/salary-payment-settings/repository/SalaryPaymentSettingsRepository";
 import type { SickLeaveSettingsRepository } from "@/features/sick-leave/repository/SickLeaveSettingsRepository";
@@ -18,6 +22,7 @@ import type { Repository } from "@/shared/repository/Repository";
 import type {
   Bonus,
   Payment,
+  PaymentType,
   RegionalCoefficientChange,
   Salary,
   SickLeave,
@@ -96,6 +101,51 @@ export async function collectExportData(
   });
 }
 
+// Эти источники создаются при расчёте и могут ещё отсутствовать в payments.
+function generatedSourceType(id: string): PaymentType | undefined {
+  if (/^sal:\d+:\d{2}:a$/.test(id)) return "advance";
+  if (/^sal:\d+:\d{2}:b$/.test(id)) return "salary";
+  if (/^sur:\d+:\d{2}$/.test(id)) return "surcharge";
+  if (/:emp:\d+-\d{2}:[ab]$/.test(id)) return "sick-leave";
+  if (/:sfr:\d+-\d{2}$/.test(id)) return "sick-leave-sfr";
+  if (/:topup:\d+-\d{2}:[ab]$/.test(id)) return "sick-leave-topup";
+}
+
+function validatePaymentSources(data: ExportData): void {
+  const sources = new Map<string, PaymentType>();
+  function register(id: string, type: PaymentType) {
+    if (sources.has(id) || generatedSourceType(id)) {
+      throw new Error("Идентификатор источника занят другой выплатой");
+    }
+    sources.set(id, type);
+  }
+
+  for (const bonus of data.bonuses) register(bonus.id, "bonus");
+  for (const entry of data.overtime) register(entry.id, "overtime");
+  for (const vacation of data.vacations) {
+    register(vacation.id, "vacation");
+    const years = new Set(vacation.dates.map((day) => day.year));
+    for (const year of years) {
+      if (year !== vacation.startDate.year)
+        register(`${vacation.id}:${year}`, "vacation");
+    }
+  }
+
+  const seen = new Set<string>();
+  for (const { sourceId, type } of data.payments) {
+    if (!sourceId.trim() || seen.has(sourceId)) {
+      throw new Error(
+        "Пустой или повторяющийся идентификатор источника выплаты",
+      );
+    }
+    const owner = sources.get(sourceId) ?? generatedSourceType(sourceId);
+    if (owner && owner !== type) {
+      throw new Error("Тип выплаты не соответствует её источнику");
+    }
+    seen.add(sourceId);
+  }
+}
+
 function validateImport(data: ExportData): void {
   if (!validPaymentDays(data.salaryPaymentSettings)) {
     throw new Error(PAYMENT_DAYS_ERROR);
@@ -128,6 +178,10 @@ function validateImport(data: ExportData): void {
       ids.add(id);
     }
   }
+
+  validatePaymentSources(data);
+  const hoursError = overtimeDayError(data.overtime);
+  if (hoursError) throw new Error(hoursError);
 
   if (!data.vacations.length && !data.sickLeaves.length) return;
   // Для дат отпуска важны только праздники ст. 112 ТК РФ, сеть не нужна.
@@ -168,15 +222,17 @@ export async function importFromFile(
     throw new Error("Файл не содержит корректный JSON");
   }
 
-  let validated: ExportData;
-  try {
-    validated = ExportDataSchema.parse(parsed);
-  } catch {
+  const validated = ExportDataSchema.safeParse(parsed);
+  if (!validated.success) {
+    const invalidFact = validated.error.issues.some(
+      ({ path }) => path[0] === "payments" && path[2] === "fact",
+    );
+    if (invalidFact) throw new Error(PAYMENT_FACT_ERROR);
     throw new Error("Формат файла не совпадает с форматом данных Salary Buddy");
   }
 
-  validateImport(validated);
-  await replaceData(repos, validated);
+  validateImport(validated.data);
+  await replaceData(repos, validated.data);
 }
 
 /**

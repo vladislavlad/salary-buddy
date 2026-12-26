@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { LocalDate } from "./local-date";
 import { LocalDateSchema } from "./local-date";
+import { MAX_DISPLAY_YEAR, MIN_DISPLAY_YEAR } from "../lib/yearSettings";
+
+export const PaymentDateSchema = LocalDateSchema.refine(
+  (date) => date.year >= MIN_DISPLAY_YEAR && date.year <= MAX_DISPLAY_YEAR,
+  `Выберите дату с ${MIN_DISPLAY_YEAR} по ${MAX_DISPLAY_YEAR} год`,
+);
 
 // Разбивка НДФЛ по ставкам для одной выплаты
 export interface TaxBracketBreakdown {
@@ -29,6 +35,7 @@ export interface Payment {
   id: string; // pay:{year}:{month}:{day}:{increment} – уникальный ID платежа
   sourceId: string; // ID сущности-источника: sal:{y}:{m}:a, bon:{y}:{seq}, vac:{y}:{seq}, sur:{y}:{m}
   date: LocalDate; // фактическая дата выплаты (после смещения на выходные)
+  scheduledDate?: LocalDate; // план с учётом выходных, если дата задана вручную
   originalDate?: LocalDate; // исходная дата до смещения (нет у премий и доплат)
   type: PaymentType;
   salaryAmount: number; // оклад на момент выплаты, копейки (0 для отпускных, премий и доплат)
@@ -44,21 +51,31 @@ export interface Payment {
   month?: number; // месяц выплаты (1-12, нет у премий)
 }
 
-export const PaymentSchema = z.object({
-  id: z.string(),
-  sourceId: z.string(),
-  date: LocalDateSchema,
-  originalDate: LocalDateSchema.optional(),
-  type: z.enum(PAYMENT_TYPES),
-  salaryAmount: z.number(),
-  regionalCoefficientPercent: z.number().optional(),
-  gross: z.number(),
-  rcGross: z.number().nonnegative().optional(),
-  fact: z.number().optional(),
-  ndfls: z.array(z.object({ rate: z.number(), amount: z.number() })),
-  ndfl: z.number(),
-  net: z.number(),
-  yearToDateGross: z.number(),
-  yearToDateRcGross: z.number().optional(),
-  month: z.number().optional(),
-});
+export const PAYMENT_FACT_ERROR =
+  "Фактическая сумма должна быть целым числом копеек от 0 до 9 007 199 254 740 991";
+export const PaymentFactSchema = z.number().int().nonnegative().safe();
+
+export const PaymentSchema = z
+  .object({
+    id: z.string(),
+    sourceId: z.string(),
+    date: LocalDateSchema,
+    scheduledDate: LocalDateSchema.optional(),
+    originalDate: LocalDateSchema.optional(),
+    type: z.enum(PAYMENT_TYPES),
+    salaryAmount: z.number(),
+    regionalCoefficientPercent: z.number().optional(),
+    gross: z.number(),
+    rcGross: z.number().nonnegative().optional(),
+    fact: PaymentFactSchema.optional(),
+    ndfls: z.array(z.object({ rate: z.number(), amount: z.number() })),
+    ndfl: z.number(),
+    net: z.number(),
+    yearToDateGross: z.number(),
+    yearToDateRcGross: z.number().optional(),
+    month: z.number().optional(),
+  })
+  .refine(
+    (p) => !p.scheduledDate || PaymentDateSchema.safeParse(p.date).success,
+    { path: ["date"], message: "Дата переноса вне календаря" },
+  );

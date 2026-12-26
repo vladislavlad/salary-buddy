@@ -9,6 +9,8 @@ import { ru } from "date-fns/locale";
 import type { Payment, TaxBracketBreakdown } from "@/shared/types";
 import { usePaymentsStore } from "@/features/payments/hooks/usePaymentsHooks";
 import { useFactEditor } from "@/features/calendar/hooks/useFactEditor";
+import { toast } from "@/shared/ui/use-toast";
+import type { Overtime } from "@/features/overtime/model/overtime";
 import { Money } from "@/shared/ui/money";
 import {
   PAYMENT_PRIORITY,
@@ -111,12 +113,14 @@ function PaymentDetails({
 
 interface PaymentDetailsPanelProps {
   payments: Payment[];
+  overtime?: Overtime[];
   anchorRef: HTMLDivElement | null;
   onClose: () => void;
 }
 
 export function PaymentDetailsPanel({
   payments,
+  overtime,
   anchorRef,
   onClose,
 }: PaymentDetailsPanelProps) {
@@ -125,11 +129,17 @@ export function PaymentDetailsPanel({
     top: -9999,
     left: -9999,
   });
-  const { canEditFacts, setFact } = usePaymentsStore();
+  const { canEditFacts, setFact, previewDate } = usePaymentsStore();
   const {
     editingId,
     editValue,
     editingContext,
+    editDate,
+    setEditDate,
+    invalidDate,
+    dateChanged,
+    previewFailed,
+    canConfirm,
     setEditValue,
     editPreviewGrossKop,
     startEdit,
@@ -137,7 +147,10 @@ export function PaymentDetailsPanel({
     cancelEdit,
     removeFact,
     confirmWithPlan,
-  } = useFactEditor(payments, setFact);
+  } = useFactEditor(payments, setFact, previewDate, (date) => {
+    if (payments.length === 1) onClose();
+    toast({ description: `Выплата перенесена на ${date.toLocaleString("ru-RU")}` });
+  });
 
   useLayoutEffect(() => {
     function updatePosition() {
@@ -189,8 +202,13 @@ export function PaymentDetailsPanel({
     // Первый проход – с оценочной высотой, второй – после рендера с реальной
     updatePosition();
     const raf = requestAnimationFrame(updatePosition);
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(updatePosition)
+      : null;
+    if (popoverRef.current) observer?.observe(popoverRef.current);
     window.addEventListener("resize", updatePosition);
     return () => {
+      observer?.disconnect();
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", updatePosition);
     };
@@ -242,11 +260,31 @@ export function PaymentDetailsPanel({
         )}
         {sortedPayments.map((item, idx) => {
           const isEditing = editingId === item.id;
+          const shift = item.type === "overtime"
+            ? overtime?.find((entry) => entry.id === item.sourceId)
+            : undefined;
+          const label = shift
+            ? `Переработка за ${shift.date.toLocaleString("ru-RU")}`
+            : getPaymentLabel(item.type);
+          if (editingId && !isEditing) {
+            return (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+              >
+                <span className="truncate" title={label}>{label}</span>
+                <span className="shrink-0 whitespace-nowrap">
+                  <span className="sr-only">На руки </span>
+                  <Money amount={item.net} />
+                </span>
+              </div>
+            );
+          }
           return (
             <div key={item.id}>
               {idx > 0 && <div className="border-t my-2" />}
               <PaymentDetails
-                label={getPaymentLabel(item.type)}
+                label={label}
                 salaryAmount={item.salaryAmount}
                 regionalCoefficientPercent={item.regionalCoefficientPercent}
                 isBonus={item.type === "bonus"}
@@ -256,13 +294,26 @@ export function PaymentDetailsPanel({
                 ndfl={item.ndfl}
                 net={item.net}
               />
+              {item.scheduledDate && !isEditing && (
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Дата по плану</span>
+                  <span>{item.scheduledDate.toLocaleString("ru-RU")}</span>
+                </div>
+              )}
               {isEditing ? (
                 <FactEditorInline
+                  editDate={editDate}
+                  setEditDate={setEditDate}
+                  plannedDate={item.scheduledDate ?? item.date}
+                  manualDate={!!item.scheduledDate && !dateChanged}
+                  invalidDate={invalidDate}
+                  previewFailed={canEditFacts && previewFailed}
+                  dateChanged={dateChanged}
                   editValue={editValue}
                   setEditValue={setEditValue}
                   editPreviewGrossKop={editPreviewGrossKop}
-                  invalid={editValue.length > 0 && !editingContext?.validNet}
-                  confirmDisabled={!canEditFacts || !editingContext?.validNet}
+                  invalid={editValue.length > 0 && editingContext?.validNet === false}
+                  confirmDisabled={!canEditFacts || !canConfirm}
                   onConfirm={confirmFact}
                   onCancel={cancelEdit}
                 />

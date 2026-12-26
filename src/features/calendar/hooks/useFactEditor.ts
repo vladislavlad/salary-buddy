@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { Payment } from "@/shared/types";
+import type { LocalDate, Payment } from "@/shared/types";
+import { PaymentDateSchema } from "@/shared/types/payment";
+import type { PaymentsContextValue } from "@/features/payments/model/PaymentsContext";
 import {
   factGrossFromNet,
   FactNetSchema,
@@ -9,21 +11,65 @@ import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 
 export function useFactEditor(
   payments: Payment[],
-  setFact: (id: string, value: number | undefined) => void | Promise<void>,
+  setFact: (
+    id: string,
+    value: number | undefined,
+    date?: LocalDate,
+  ) => void | Promise<void>,
+  previewDate?: PaymentsContextValue["previewDate"],
+  onMoved?: (date: LocalDate) => void,
 ) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editValue, setEditValueState] = useState("");
+  const [editing, setEditing] = useState<Payment | null>(null);
+  const [amount, setAmount] = useState<string | null>(null);
+  const [selectedDate, setDate] = useState<string | null>(null);
   const editRevision = useRef(0);
   const saving = useRef(false);
   const setEditValue = useCallback((value: string) => {
     editRevision.current++;
-    setEditValueState(value);
+    setAmount(value);
+  }, []);
+  const setEditDate = useCallback((value: string) => {
+    editRevision.current++;
+    setDate(value);
   }, []);
 
-  // Контекст редактируемой выплаты для обратного расчёта gross от net (копейки)
+  // При переносе индекс выплаты внутри дня может перейти к другому источнику.
+  const target =
+    editing &&
+    payments.find(
+      (p) =>
+        p.id === editing.id &&
+        p.sourceId === editing.sourceId &&
+        p.type === editing.type,
+    );
+  const editingId = target?.id ?? null;
+  const editDate = selectedDate ?? target?.date.toString() ?? "";
+  const dateChanged =
+    !!target &&
+    selectedDate !== null &&
+    (editDate !== target.date.toString() ||
+      target.scheduledDate?.equals(target.date) === true);
+  const datePreview = useMemo(() => {
+    if (!target) return null;
+    if (!dateChanged) return { payment: target, date: target.date };
+    const parsed = PaymentDateSchema.safeParse(editDate);
+    if (!parsed.success) return null;
+    try {
+      return { payment: previewDate?.(target, parsed.data), date: parsed.data };
+    } catch {
+      return { payment: undefined, date: parsed.data };
+    }
+  }, [target, dateChanged, editDate, previewDate]);
+
+  // Пока пользователь не менял сумму, сохраняем точный gross и показываем
+  // сумму на руки с учётом НДФЛ на выбранную дату.
+  const editValue =
+    amount ??
+    (target?.fact != null
+      ? String((datePreview?.payment ?? target).net / 100)
+      : "");
   const editingContext = useMemo(() => {
-    if (!editingId) return null;
-    const payment = payments.find((p) => p.id === editingId);
+    const payment = datePreview?.payment;
     if (!payment) return null;
     const net = FactNetSchema.safeParse(editValue);
     return {
@@ -32,12 +78,16 @@ export function useFactEditor(
       roundedNetKop: net.success ? net.data : 0,
       ...getFactCalculationContext(payment),
     };
-  }, [editingId, payments, editValue]);
+  }, [datePreview, editValue]);
+  const keepAmount = amount === null || (dateChanged && amount === "");
+  const canConfirm =
+    !!editingContext &&
+    (editingContext.validNet || (dateChanged && keepAmount));
 
-  // Превью gross при вводе net (для выплат без НДФЛ – нет превью, т.к. на руки = gross) – копейки
   const editPreviewGrossKop = useMemo(() => {
     if (!editingContext || !editingContext.validNet || editingContext.noNdfl)
       return null;
+    if (keepAmount && target?.fact != null) return target.fact;
     try {
       return factGrossFromNet(
         editingContext.payment,
@@ -46,36 +96,60 @@ export function useFactEditor(
     } catch {
       return null;
     }
-  }, [editingContext]);
+  }, [editingContext, keepAmount, target]);
 
-  const startEdit = useCallback(
-    (payment: Payment) => {
-      setEditingId(payment.id);
-      // При редактировании показываем текущую сумму на руки в рублях (net – копейки → рубли)
-      setEditValue(payment.fact != null ? String(payment.net / 100) : "");
-    },
-    [setEditValue],
-  );
+  const startEdit = useCallback((payment: Payment) => {
+    editRevision.current++;
+    setEditing(payment);
+    setDate(null);
+    setAmount(null);
+  }, []);
+
+  const cancelEdit = useCallback(() => {
+    editRevision.current++;
+    setEditing(null);
+    setDate(null);
+    setAmount(null);
+  }, []);
 
   const confirmFact = useCallback(() => {
-    if (saving.current) return Promise.resolve();
+    if (
+      saving.current ||
+      !target ||
+      !canConfirm ||
+      !editingContext ||
+      !datePreview
+    )
+      return Promise.resolve();
     const revision = editRevision.current;
     saving.current = true;
     return runWithErrorToast(async () => {
-      if (!editingContext || !editingContext.validNet) return;
-      const gross = factGrossFromNet(
-        editingContext.payment,
-        editingContext.roundedNetKop,
-      );
-      await setFact(editingContext.payment.id, gross);
+      const gross = keepAmount
+        ? target.fact
+        : factGrossFromNet(
+            editingContext.payment,
+            editingContext.roundedNetKop,
+          );
+      if (dateChanged) await setFact(target.id, gross, datePreview.date);
+      else await setFact(target.id, gross);
       if (revision === editRevision.current) {
-        setEditingId(null);
-        setEditValue("");
+        cancelEdit();
+        if (dateChanged) onMoved?.(datePreview.date);
       }
     }).finally(() => {
       saving.current = false;
     });
-  }, [editingContext, setFact, setEditValue]);
+  }, [
+    target,
+    canConfirm,
+    editingContext,
+    datePreview,
+    keepAmount,
+    dateChanged,
+    setFact,
+    cancelEdit,
+    onMoved,
+  ]);
 
   const confirmWithPlan = useCallback(
     (payment: Payment) =>
@@ -84,11 +158,6 @@ export function useFactEditor(
       }),
     [setFact],
   );
-
-  const cancelEdit = useCallback(() => {
-    setEditingId(null);
-    setEditValue("");
-  }, [setEditValue]);
 
   const removeFact = useCallback(
     (paymentId: string) =>
@@ -102,6 +171,12 @@ export function useFactEditor(
     editingId,
     editValue,
     setEditValue,
+    editDate,
+    setEditDate,
+    dateChanged,
+    invalidDate: !!target && !datePreview,
+    previewFailed: !!datePreview && !datePreview.payment,
+    canConfirm,
     editingContext,
     editPreviewGrossKop,
     startEdit,

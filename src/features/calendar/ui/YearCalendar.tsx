@@ -4,6 +4,7 @@ import {
   useState,
 } from "react";
 import type { Payment, CalendarData } from "@/shared/types";
+import { useOvertime } from "@/features/overtime/hooks/useOvertime";
 import { dateToKey } from "@/shared/lib/utils";
 import { MONTH_NAMES } from "./calendar-payment-utils";
 import { MonthGrid } from "./MonthGrid";
@@ -25,6 +26,7 @@ export function YearCalendar({
   sickLeaveDays,
   calendarData,
 }: YearCalendarProps) {
+  const { overtime } = useOvertime();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const cellRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -78,7 +80,9 @@ export function YearCalendar({
 
       {selectedKey && selectedPayments && (
         <PaymentDetailsPanel
+          key={selectedKey}
           payments={selectedPayments}
+          overtime={overtime}
           anchorRef={getCellRef(selectedKey)}
           onClose={() => setSelectedKey(null)}
         />

@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Payment } from "@/shared/types";
 import { calculateNdflForPayment } from "../ndfl";
 import { effectiveRcGross, usesSeparateRcBase } from "./rcTax";
-import { generatePaymentId } from "./paymentId";
+import { generatePaymentId, paymentSourceKey } from "./paymentId";
 import type { NdflPhaseParams } from "./types";
 
 export function buildPaymentsWithNdfl(params: NdflPhaseParams): Payment[] {
@@ -29,10 +29,21 @@ export function buildPaymentsWithNdfl(params: NdflPhaseParams): Payment[] {
     }
   }
 
-  // Сортируем копию: входной массив аргументов не мутируем.
-  const sortedEvents = [...events].sort((a, b) =>
-    Temporal.PlainDate.compare(a.date, b.date),
+  // Перенос меняет дату получения и порядок удержания НДФЛ.
+  // Месяц начисления и плановые сроки остальных событий остаются прежними.
+  const moved = new Map(
+    existingPayments
+      .filter((p) => p.scheduledDate)
+      .map((p) => [paymentSourceKey(p), p]),
   );
+  const sortedEvents = events
+    .map((event) => {
+      const saved = moved.get(paymentSourceKey(event));
+      return saved
+        ? { ...event, scheduledDate: event.date, date: saved.date }
+        : event;
+    })
+    .sort((a, b) => Temporal.PlainDate.compare(a.date, b.date));
 
   const recalculatedPayments: Payment[] = [];
   let accumulatedIncomeKop = initialAccumulatedIncomeKop;
@@ -42,6 +53,8 @@ export function buildPaymentsWithNdfl(params: NdflPhaseParams): Payment[] {
 
   for (const event of sortedEvents) {
     const eventYear = event.date.year;
+    const schedule =
+      "scheduledDate" in event ? { scheduledDate: event.scheduledDate } : {};
 
     if (recalcFrom && Temporal.PlainDate.compare(event.date, recalcFrom) < 0) {
       continue;
@@ -54,13 +67,14 @@ export function buildPaymentsWithNdfl(params: NdflPhaseParams): Payment[] {
     }
 
     const effectiveGrossKop =
-      factBySource.get(event.sourceId) ?? event.grossKop;
+      factBySource.get(paymentSourceKey(event)) ?? event.grossKop;
 
     if (event.type === "surcharge") {
       recalculatedPayments.push({
         id: generatePaymentId(event.date, idCounter),
         sourceId: event.sourceId,
         date: event.date,
+        ...schedule,
         type: "surcharge",
         salaryAmount: 0,
         gross: event.grossKop,
@@ -80,6 +94,7 @@ export function buildPaymentsWithNdfl(params: NdflPhaseParams): Payment[] {
         id: generatePaymentId(event.date, idCounter),
         sourceId: event.sourceId,
         date: event.date,
+        ...schedule,
         ...(event.originalDate ? { originalDate: event.originalDate } : {}),
         type: "sick-leave-sfr",
         salaryAmount: 0,
@@ -117,6 +132,7 @@ export function buildPaymentsWithNdfl(params: NdflPhaseParams): Payment[] {
       id: generatePaymentId(event.date, idCounter),
       sourceId: event.sourceId,
       date: event.date,
+      ...schedule,
       ...(event.originalDate ? { originalDate: event.originalDate } : {}),
       type: event.type,
       salaryAmount: event.salaryAmountKop,

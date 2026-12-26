@@ -24,6 +24,22 @@ export const OvertimeSchema = OvertimeInputSchema.extend({
 export type OvertimeInput = z.infer<typeof OvertimeInputSchema>;
 export type Overtime = z.infer<typeof OvertimeSchema>;
 
+export function overtimeDayError(
+  entries: readonly OvertimeInput[],
+): string | null {
+  const totals = new Map<string, number>();
+  for (const { date, hours } of entries) {
+    const day = date.toString();
+    const total = (totals.get(day) ?? 0) + hours;
+    // Например, 0,1 + 16,1 + 7,8 даёт 24,000000000000004.
+    if (total - 24 > 1e-10) {
+      return `За ${date.toLocaleString("ru-RU")} нельзя указать больше 24 часов переработки`;
+    }
+    totals.set(day, total);
+  }
+  return null;
+}
+
 export interface OvertimeRates {
   atOneAndHalf: number;
   atDouble: number;

@@ -251,3 +251,108 @@ it.each([
   expect(snapshot).not.toHaveBeenCalled();
   expect(await collectExportData(repos)).toEqual(before);
 });
+
+const advance = {
+  id: "p",
+  type: "advance",
+  date: "2026-01-23",
+  sourceId: "sal:2026:01:a",
+  salaryAmount: 10_000_000,
+  gross: 5_000_000,
+  fact: 56_789,
+  ndfls: [],
+  ndfl: 0,
+  net: 56_789,
+  yearToDateGross: 56_789,
+};
+const bonus = { id: "bon", type: "custom", date: "2026-03-20", amount: 123456 };
+const overtime = { id: "ot", date: "2026-03-20", hours: 13, multiplier: 1 };
+
+it.each([
+  [
+    "ID премии совпал с авансом",
+    { payments: [advance], bonuses: [{ ...bonus, id: advance.sourceId }] },
+  ],
+  [
+    "ID переработки совпал с будущей зарплатой",
+    { overtime: [{ ...overtime, id: "sal:2027:03:b" }] },
+  ],
+  [
+    "ID премии совпал с доплатой",
+    { bonuses: [{ ...bonus, id: "sur:2026:03" }] },
+  ],
+  [
+    "один ID премии и переработки",
+    { bonuses: [bonus], overtime: [{ ...overtime, id: bonus.id }] },
+  ],
+  [
+    "повтор источника при разных ID выплат",
+    { payments: [advance, { ...advance, id: "other" }] },
+  ],
+  ["перепутан тип источника", { payments: [{ ...advance, type: "bonus" }] }],
+  ["пустой источник", { payments: [{ ...advance, sourceId: " " }] }],
+  [
+    "ID части отпуска совпал с премией",
+    {
+      vacations: [
+        {
+          ...vacation,
+          startDate: "2026-12-31",
+          dates: ["2026-12-31", "2027-01-09"],
+        },
+      ],
+      bonuses: [{ ...bonus, id: "v:2027" }],
+    },
+  ],
+  [
+    "ID премии совпал с частью больничного",
+    { sickLeaves: [sick], bonuses: [{ ...bonus, id: "s:emp:2026-03:a" }] },
+  ],
+  ["отрицательный факт", { payments: [{ ...advance, fact: -12345 }] }],
+  ["доля копейки в факте", { payments: [{ ...advance, fact: 0.5 }] }],
+  [
+    "небезопасная сумма факта",
+    { payments: [{ ...advance, fact: Number.MAX_SAFE_INTEGER + 1 }] },
+  ],
+  [
+    "25 часов за день",
+    { overtime: [overtime, { ...overtime, id: "two", hours: 12 }] },
+  ],
+] as const)("отклоняет импорт до первой записи — %s", async (_, patch) => {
+  const { repos, before } = await setup();
+  const save = vi.spyOn(repos.salaryPaymentSettings, "save");
+  const data = { ...before, salaries: [salary], ...patch };
+  await expect(
+    importFromFile(new File([JSON.stringify(data)], "conflict.json"), repos),
+  ).rejects.toThrow();
+  expect(save).not.toHaveBeenCalled();
+  expect(await collectExportData(repos)).toEqual(before);
+});
+
+it("принимает нулевой и отсутствующий факт, а также ровно 24 часа за день", async () => {
+  const { repos, before } = await setup();
+  const data = {
+    ...before,
+    payments: [
+      { ...advance, fact: 0 },
+      {
+        ...advance,
+        id: "other",
+        sourceId: "sal:2026:01:b",
+        type: "salary",
+        fact: undefined,
+      },
+    ],
+    overtime: [
+      overtime,
+      { ...overtime, id: "two", hours: 11 },
+      { ...overtime, id: "three", date: "2026-03-21" },
+    ],
+  };
+  await importFromFile(new File([JSON.stringify(data)], "valid.json"), repos);
+  expect((await repos.payment.findAll()).map((p) => p.fact)).toEqual([
+    0,
+    undefined,
+  ]);
+  expect(await repos.overtime.findAll()).toHaveLength(3);
+});

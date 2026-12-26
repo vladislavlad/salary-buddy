@@ -1,4 +1,5 @@
 import type { LocalDate, PaymentType } from "@/shared/types";
+import { paymentSourceKey, type PaymentSourceKey } from "./paymentId";
 import type { RawEvent } from "./types";
 
 /**
@@ -18,13 +19,13 @@ export interface IncomeRecord {
 
 export function prepareIncome(
   events: readonly RawEvent[],
-  factBySource: ReadonlyMap<string, number>,
+  factBySource: ReadonlyMap<PaymentSourceKey, number>,
 ): IncomeRecord[] {
   return events.map((event) => ({
     type: event.type,
     accrualDate: event.accrualDate ?? event.date,
     grossKop: event.grossKop,
-    factKop: factBySource.get(event.sourceId),
+    factKop: factBySource.get(paymentSourceKey(event)),
     rcKop: event.rcKop,
   }));
 }

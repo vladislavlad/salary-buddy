@@ -4,6 +4,7 @@ import { serializeRepositoryUpdate } from "@/shared/repository/serializeReposito
 import type {
   Bonus,
   CalendarData,
+  LocalDate,
   Payment,
   RegionalCoefficientChange,
   SalaryCalculationSettings,
@@ -12,6 +13,12 @@ import type {
   SurchargeChange,
   Vacation,
 } from "@/shared/types";
+import {
+  PaymentDateSchema,
+  PaymentFactSchema,
+  PAYMENT_FACT_ERROR,
+} from "@/shared/types/payment";
+import { indexFacts, paymentSourceKey } from "./calculation/paymentId";
 import { calculateAll } from "@/features/payments/model/calculation-engine";
 
 export interface PaymentCalculationInput {
@@ -61,6 +68,7 @@ function paymentsEqual(a: Payment[], b: Payment[]): boolean {
       pa.yearToDateRcGross !== pb.yearToDateRcGross ||
       pa.month !== pb.month ||
       !pa.date.equals(pb.date) ||
+      pa.scheduledDate?.toString() !== pb.scheduledDate?.toString() ||
       pa.originalDate?.toString() !== pb.originalDate?.toString() ||
       !ndflsEqual(pa.ndfls, pb.ndfls)
     ) {
@@ -70,20 +78,48 @@ function paymentsEqual(a: Payment[], b: Payment[]): boolean {
   return true;
 }
 
-/**
- * Накладывает fact из existing на пересчитанные платежи: если для sourceId
- * в existing есть факт – сохраняем его.
- */
+// У разных типов выплат в ранее сохранённых данных может совпадать sourceId.
 function mergeFacts(computed: Payment[], existing: Payment[]): Payment[] {
-  const factBySource = new Map<string, number>();
-  for (const p of existing) {
-    if (p.fact !== undefined) factBySource.set(p.sourceId, p.fact);
-  }
+  const factBySource = indexFacts(existing);
 
   return computed.map((cp) => {
-    const fact = factBySource.get(cp.sourceId);
+    const fact = factBySource.get(paymentSourceKey(cp));
     return fact !== undefined ? { ...cp, fact } : cp;
   });
+}
+
+// При удалении последнего оклада расчёт приостановлен, но источники
+// можно удалить и создать заново с тем же порядковым номером.
+function hasSource(payment: Payment, input: PaymentCalculationInput): boolean {
+  const { type, sourceId } = payment;
+  switch (type) {
+    case "bonus":
+      return input.bonuses.some((b) => b.id === sourceId);
+    case "overtime":
+      return input.overtime?.some((o) => o.id === sourceId) ?? true;
+    case "vacation":
+      return input.vacations.some(
+        (v) =>
+          sourceId === v.id ||
+          v.dates.some((day) => sourceId === `${v.id}:${day.year}`),
+      );
+    case "sick-leave":
+    case "sick-leave-sfr":
+    case "sick-leave-topup":
+      return input.sickLeaves.some((s) => sourceId.startsWith(`${s.id}:`));
+    default:
+      return true;
+  }
+}
+
+function withPaymentDate(payment: Payment, date: LocalDate): Payment {
+  const scheduledDate = payment.scheduledDate ?? payment.date;
+  if (date.equals(scheduledDate)) {
+    return { ...payment, date: scheduledDate, scheduledDate: undefined };
+  }
+  const parsed = PaymentDateSchema.safeParse(date);
+  if (!parsed.success) throw new Error(parsed.error.issues[0]!.message);
+  return { ...payment, date: parsed.data, scheduledDate };
 }
 
 export class PaymentsApplicationService {
@@ -107,8 +143,13 @@ export class PaymentsApplicationService {
       const existing = await this.paymentsRepository.findAll();
       if (!isCurrent()) return existing;
 
-      // Скрываем старый план, сохраняя факты до восстановления оклада.
-      if (input.settings.salaryChanges.length === 0) return [];
+      if (input.settings.salaryChanges.length === 0) {
+        const retained = existing.filter((p) => hasSource(p, input));
+        if (retained.length !== existing.length) {
+          await this.paymentsRepository.saveAll(retained);
+        }
+        return [];
+      }
 
       const recalculated = mergeFacts(this.compute(input, existing), existing);
       if (!paymentsEqual(existing, recalculated)) {
@@ -118,25 +159,55 @@ export class PaymentsApplicationService {
     });
   }
 
-  /**
-   * Устанавливает факт на платеже и пересчитывает зависимые выплаты.
-   */
+  // Для обратного расчёта суммы нужен доход до выплаты на новой дате.
+  previewDate(
+    input: PaymentCalculationInput,
+    payments: Payment[],
+    target: Payment,
+    date: LocalDate,
+  ): Payment | undefined {
+    const moved = payments.map((p) =>
+      p.id === target.id ? withPaymentDate(p, date) : p,
+    );
+    return this.compute(input, moved).find(
+      (p) => p.sourceId === target.sourceId && p.type === target.type,
+    );
+  }
+
+  /** Сохраняет сумму и дату вместе с пересчитанными выплатами. */
   setFact(
     paymentId: string,
     factGross?: number,
     input?: PaymentCalculationInput,
+    change?: { sourceId: string; type: Payment["type"]; date?: LocalDate },
   ): Promise<Payment[]> {
     return serializeRepositoryUpdate(this.paymentsRepository, async () => {
+      if (
+        factGross !== undefined &&
+        !PaymentFactSchema.safeParse(factGross).success
+      ) {
+        throw new Error(PAYMENT_FACT_ERROR);
+      }
       if (input && input.settings.salaryChanges.length === 0) {
         throw new Error("Добавьте оклад перед изменением выплаты");
       }
       const allPayments = await this.paymentsRepository.findAll();
 
       const target = allPayments.find((p) => p.id === paymentId);
-      if (!target) return allPayments;
-
+      if (
+        !target ||
+        (change &&
+          (change.sourceId !== target.sourceId || change.type !== target.type))
+      ) {
+        throw new Error("Список выплат изменился. Откройте выплату заново");
+      }
+      if (change?.date && !input)
+        throw new Error("Для переноса нужен пересчёт выплат");
+      const payment = change?.date
+        ? withPaymentDate(target, change.date)
+        : target;
       const updated = allPayments.map((p) =>
-        p.id === paymentId ? { ...p, fact: factGross } : p,
+        p.id === paymentId ? { ...payment, fact: factGross } : p,
       );
 
       // Без input – только сохраняем факт, без пересчёта.
@@ -147,6 +218,14 @@ export class PaymentsApplicationService {
 
       // Доход за прошлый месяц может влиять на уже выплаченные отпускные.
       const recalculated = mergeFacts(this.compute(input, updated), updated);
+      if (
+        change &&
+        !recalculated.some(
+          (p) => p.sourceId === target.sourceId && p.type === target.type,
+        )
+      ) {
+        throw new Error("Выплата больше не входит в расчёт");
+      }
       await this.paymentsRepository.saveAll(recalculated);
       return recalculated;
     });

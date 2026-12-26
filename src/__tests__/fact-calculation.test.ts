@@ -1,3 +1,4 @@
+import { indexFacts } from "@/features/payments/model/calculation/paymentId";
 import { describe, expect, it } from "vitest";
 import {
   buildPaymentsWithNdfl,
@@ -43,10 +44,10 @@ function events(
     },
   ];
 }
-function calculate(source: RawEvent[], facts = new Map<string, number>()) {
+function calculate(source: RawEvent[], fact?: number) {
   return buildPaymentsWithNdfl({
     events: source,
-    factBySource: facts,
+    factBySource: indexFacts([{ ...source[1]!, fact }]),
     existingPayments: [],
     recalcFrom: undefined,
     minYear: source[0]!.date.year,
@@ -71,7 +72,7 @@ describe("Обратный расчёт факта с РК", () => {
       const payment = calculate(source)[1]!;
       const net = 9_876_543;
       const fact = factGrossFromNet(payment, net);
-      const next = calculate(source, new Map([["target", fact]]));
+      const next = calculate(source, fact);
       expect(next[1]!.net).toBe(net);
       expect(next[1]!.rcGross).toBe(2_000_000);
       expect(next[2]!.yearToDateGross - next[1]!.yearToDateGross).toBe(
@@ -92,9 +93,7 @@ describe("Обратный расчёт факта с РК", () => {
       const payment = calculate(source)[1]!;
       for (const net of [1, 2, 50, 100, 8_543, 9_876_543, 500_000_000]) {
         const fact = factGrossFromNet(payment, net);
-        expect(calculate(source, new Map([["target", fact]]))[1]!.net).toBe(
-          net,
-        );
+        expect(calculate(source, fact)[1]!.net).toBe(net);
       }
     },
   );
@@ -103,14 +102,12 @@ describe("Обратный расчёт факта с РК", () => {
     const source = events(2026);
     const first = calculate(source)[1]!;
     const firstFact = factGrossFromNet(first, 9_876_543);
-    const withFact = calculate(source, new Map([["target", firstFact]]))[1]!;
+    const withFact = calculate(source, firstFact)[1]!;
     expect(getFactCalculationContext(withFact)).toEqual(
       getFactCalculationContext(first),
     );
     const secondFact = factGrossFromNet(withFact, 7_654_321);
-    expect(calculate(source, new Map([["target", secondFact]]))[1]!.net).toBe(
-      7_654_321,
-    );
+    expect(calculate(source, secondFact)[1]!.net).toBe(7_654_321);
   });
 
   it("не включает прошлую отдельную базу РК в основную базу выплаты без РК", () => {
@@ -121,9 +118,7 @@ describe("Обратный расчёт факта с РК", () => {
     if (context.noNdfl) throw new Error("Ожидалась облагаемая выплата");
     expect(context.priorYtdGrossKop).toBe(480_000_000);
     const fact = factGrossFromNet(payment, 9_876_543);
-    expect(calculate(source, new Map([["target", fact]]))[1]!.net).toBe(
-      9_876_543,
-    );
+    expect(calculate(source, fact)[1]!.net).toBe(9_876_543);
   });
 
   it.each(["surcharge", "sick-leave-sfr"] as const)(
@@ -144,7 +139,5 @@ it("сохраняет отдельно 15% основной базы и 13% Р�
     { rate: 15, amount: 1_500_000 },
   ]);
   const fact = factGrossFromNet(payment, 10_240_000);
-  expect(calculate(source, new Map([["target", fact]]))[1]!.net).toBe(
-    10_240_000,
-  );
+  expect(calculate(source, fact)[1]!.net).toBe(10_240_000);
 });

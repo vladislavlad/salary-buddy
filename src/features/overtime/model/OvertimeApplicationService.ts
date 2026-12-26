@@ -2,6 +2,7 @@ import type { Repository } from "@/shared/repository/Repository";
 import { serializeRepositoryUpdate } from "@/shared/repository/serializeRepositoryUpdate";
 import type { Result } from "@/shared/result";
 import {
+  overtimeDayError,
   OvertimeInputSchema,
   type Overtime,
   type OvertimeInput,
@@ -30,9 +31,16 @@ export class OvertimeApplicationService {
     }
 
     return serializeRepositoryUpdate(this.repository, async () => {
-      if (id !== undefined && !(await this.repository.findById(id))) {
+      const entries = await this.repository.findAll();
+      if (id !== undefined && !entries.some((entry) => entry.id === id)) {
         return { ok: false, error: "Переработка не найдена" };
       }
+
+      const others = entries.filter(
+        (entry) => entry.id !== id && entry.date.equals(parsed.data.date),
+      );
+      const error = overtimeDayError([...others, parsed.data]);
+      if (error) return { ok: false, error };
 
       const overtime = {
         ...parsed.data,

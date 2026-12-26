@@ -143,7 +143,9 @@ export function buildSalaryEvents(params: BuildSalaryParams): {
       const surcharge = calculatePeriodSurcharge(
         year,
         month,
-        1,
+        year === firstDate.year && month === firstDate.month
+          ? firstDate.day
+          : 1,
         lastDayOfMonth,
         absenceDaysSet,
         totalWorkdaysInMonth,

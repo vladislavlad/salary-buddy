@@ -12,7 +12,7 @@ import { useRegionalCoefficientProvider } from "@/features/regional-coefficient/
 import { validPaymentDays } from "@/shared/types/salary";
 import { absenceConflict } from "@/shared/lib/absenceConflict";
 import { useCalendar } from "@/features/calendar/hooks/useCalendar";
-import type { Payment } from "@/shared/types";
+import type { LocalDate, Payment } from "@/shared/types";
 import type { Repository } from "@/shared/repository/Repository";
 import { runWithErrorToast } from "@/shared/ui/runWithErrorToast";
 import { PaymentsContext } from "./PaymentsContext";
@@ -127,8 +127,14 @@ export function PaymentsProvider({
     };
   }, [input, service, sourcesReady, queryClient]);
 
+  const previewDate = useCallback(
+    (payment: Payment, date: LocalDate) =>
+      sourcesReady ? service.previewDate(input, payments, payment, date) : undefined,
+    [input, payments, service, sourcesReady],
+  );
+
   const setFact = useCallback(
-    async (paymentId: string, factGross?: number) => {
+    async (paymentId: string, factGross?: number, date?: LocalDate) => {
       if (
         !sourcesReady ||
         input.settings.salaryChanges.length === 0 ||
@@ -138,14 +144,16 @@ export function PaymentsProvider({
           "Дождитесь завершения загрузки данных перед изменением выплаты",
         );
       }
-      const result = await service.setFact(
-        paymentId,
-        factGross,
-        input,
-      );
+      const target = payments.find((p) => p.id === paymentId);
+      if (!target) throw new Error("Выплата больше не найдена");
+      const result = await service.setFact(paymentId, factGross, input, {
+        sourceId: target.sourceId,
+        type: target.type,
+        date,
+      });
       setPayments(result);
     },
-    [service, input, sourcesReady, queryClient],
+    [service, input, sourcesReady, queryClient, payments],
   );
 
   const hasSalary = salaries.length > 0;
@@ -154,9 +162,10 @@ export function PaymentsProvider({
       absenceError,
       payments: !scheduleValid || absenceError || (salariesReady && !hasSalary) ? [] : payments,
       canEditFacts: sourcesReady && hasSalary,
+      previewDate,
       setFact,
     }),
-    [payments, scheduleValid, absenceError, salariesReady, hasSalary, sourcesReady, setFact],
+    [payments, scheduleValid, absenceError, salariesReady, hasSalary, sourcesReady, previewDate, setFact],
   );
 
   return (
